@@ -875,7 +875,22 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     return rows;
   }
   /* Sign-out, or a switch to another farm. Another farm's rows are not ours. */
-  function _srvForget(){ _SRV=Object.create(null); }
+  function _srvForget(){ _SRV=Object.create(null); _SRV_ONE=Object.create(null); }
+  /* -454 (UK-012, owner sign-off 28 Nov, option a): WRITE ONLY WHAT THE FARMER CHANGED. A table with one row per farm (no
+     local_id, so _SRV cannot key it) is remembered as loaded here; its saver skips the upsert when the row it would send is
+     the one the server already holds, or is untouched defaults the server never had. Live -450: opening Crops wrote 9 area
+     rows and a settings row nobody chose, and saving a herd re-sent worker_settings and the 11 orchard items. */
+  var _SRV_ONE=Object.create(null);
+  function _srvOneNote(table, rows){ _SRV_ONE[table]={ loaded:true, row:(rows&&rows.length)?rows[0]:null }; }
+  function _srvOneSkip(table, row, defaultsRow){
+    var m=_SRV_ONE[table]; if(!m || !m.loaded) return false;            /* never loaded here: write as before */
+    if(m.row) return _srvSame(m.row, row);                                /* the same as the server's row */
+    if(!defaultsRow) return false;                                        /* none on the server, and nothing chosen yet: */
+    for(var k in row){ if(k==='farm_id' || _SRV_SKIP[k]) continue; var v=row[k];
+      if(!(v===null || v===undefined || v==='' || v===false || v===0)) return false; }   /* every field still blank, off or 0 */
+    return true;
+  }
+  function _srvOneWrote(table, row){ _SRV_ONE[table]={ loaded:true, row:row }; }
 
   /* Server bookkeeping, not content - never part of the changed/unchanged test. */
   var _SRV_SKIP={ updated_at:1, created_at:1, id:1 };
@@ -2857,6 +2872,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     for(const r of [cs,ca,cl,cd,cr,cp]) if(r&&r.error) throw r.error;
     _srvNote('crop_lands', ld.data);   _srvNote('crop_events', ev.data);   _srvNote('crop_inputs', ip.data);
     _srvNote('crop_compliance_areas',      ca && ca.data);
+    _srvOneNote('crop_compliance_settings', cs && cs.data);   /* -454 (UK-012) */
     _srvNote('crop_compliance_logs',       cl && cl.data);
     _srvNote('crop_compliance_docs',       cd && cd.data);
     _ccrNoteLoad(farmId, cr && cr.data);   /* -442-sus7 (B7): before _srvNote, which collapses repeats in place */
@@ -2978,11 +2994,18 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       // season on the farm row
       { const e=(await client().from('farms').update({ crop_season:stc.season||null }).eq('id',fid)).error; if(e) throw e; }
       // settings: single row per farm
-      { const e=(await client().from('crop_compliance_settings').upsert(ccSettToDb(c,fid),{onConflict:'farm_id'})).error; if(e) throw e; }
+      { var _csRow=ccSettToDb(c,fid);   /* -454 (UK-012): skipped when unchanged, or untouched defaults never saved */
+        if(!_srvOneSkip('crop_compliance_settings', _csRow, true)){
+          const e=(await client().from('crop_compliance_settings').upsert(_csRow,{onConflict:'farm_id'})).error; if(e) throw e; _srvOneWrote('crop_compliance_settings', _csRow); } }
       // areas: write all known area keys (tracked + cadence). 'tracked unless false' mirrors the UI.
       var trk=c.tracked||{}, cad=c.cadence||{};
       var areaRows=CC_AREAS.map(function(k){ return { farm_id:fid, area_key:k, tracked:(trk[k]!==false), cadence_months:(cad[k]!=null?parseInt(cad[k],10):null) }; });
-      { const e=(await client().from('crop_compliance_areas').upsert(areaRows,{onConflict:'farm_id,area_key'})).error; if(e) throw e; }
+      { /* -454 (UK-012): only the areas that differ from the server; none at all while every area is still the default
+           (tracked, no cadence) and the server has none */
+        var _caT=_SRV['crop_compliance_areas'], _caNone=!!(_caT && _caT.loaded && !Object.keys(_caT.rows).length);
+        var _caDef=areaRows.every(function(r){ return r.tracked===true && r.cadence_months==null; });
+        var _caSend=(_caNone && _caDef) ? [] : _gridChanged('crop_compliance_areas', areaRows);
+        if(_caSend.length){ const e=(await client().from('crop_compliance_areas').upsert(_caSend,{onConflict:'farm_id,area_key'})).error; if(e) throw e; _srvWrote('crop_compliance_areas', _caSend); } }
       // logs: replace-all (per area)
       var logRows=[]; var L=c.logs||{}; Object.keys(L).forEach(function(area){ (L[area]||[]).forEach(function(g,i){ logRows.push({farm_id:fid,area_key:area,log_date:g.date||null,what:g.what||null,note:g.note||null,sort_idx:i}); }); });
       await replaceAllRows('crop_compliance_logs', fid, logRows);
@@ -3138,7 +3161,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       if(harvRows.length) await _upsertSplit('orchard_harvest', harvRows);
       // compliance: items upsert + prune; docs/checks/readings replace-all per farm
       var comply=stf.comply||{}; var ckeys=Object.keys(comply);
-      if(ckeys.length){ const e=(await client().from('orchard_compliance_items').upsert(ckeys.map(function(k){return ociToDb(k,comply[k],fid);}),{onConflict:'farm_id,item_key'})).error; if(e) throw e; _srvWrote('orchard_compliance_items', ckeys.map(function(k){ return {farm_id:fid,item_key:String(k)}; })); }
+      var _ociSend=_gridChanged('orchard_compliance_items', ckeys.map(function(k){return ociToDb(k,comply[k],fid);}));   /* -454 (UK-012): only the items that changed */
+      if(_ociSend.length){ const e=(await client().from('orchard_compliance_items').upsert(_ociSend,{onConflict:'farm_id,item_key'})).error; if(e) throw e; _srvWrote('orchard_compliance_items', ckeys.map(function(k){ return {farm_id:fid,item_key:String(k)}; })); }
       { var keepCi={}; ckeys.forEach(function(k){ keepCi[String(k)]=1; });
         var goneCi=_srvGone('orchard_compliance_items',keepCi,'item_key');
         if(goneCi && goneCi.length){ const e=(await client().from('orchard_compliance_items').delete()
@@ -3373,7 +3397,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       selectAll(() => client().from('pay_run_applied').select('*').eq('farm_id',farmId))
     ]);
     for(const r of [wk,st,lg,lv,dc,pe,pr,pa]) if(r&&r.error) throw r.error;
-    _srvNote('workers', wk.data);           _srvNote('worker_settings', st && st.data);
+    _srvNote('workers', wk.data);           _srvNote('worker_settings', st && st.data); _srvOneNote('worker_settings', st && st.data);   /* -454 (UK-012) */
     _srvNote('worker_ledger', lg.data);     _srvNote('worker_leave_log', lv.data);
     _srvNote('worker_docs', dc.data);       _srvNote('payroll_entries', pe.data);
     _srvNote('pay_runs', pr.data);          _srvNote('pay_run_applied', pa.data);
@@ -3396,7 +3420,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       const fid=farm.active(); if(!fid) return;
       const snap=JSON.stringify({ w:stw.workers, s:[stw.nmwRate,stw.hoursWeek,stw.taxThreshold,(stw.compliance&&stw.compliance.levyRegistered),stw.contractTemplate,stw.contractRates], p:stw.paye, b:stw.bonus, e:stw.extra, sd:stw.seasonal, r:stw.payRuns });
       if(snap===_wkSnap) return;
-      { const e=(await client().from('worker_settings').upsert(wkSettToDb(stw,fid),{onConflict:'farm_id'})).error; if(e) throw e; }
+      { var _wsRow=wkSettToDb(stw,fid);   /* -454 (UK-012): not re-sent when it is the server's own row */
+        if(!_srvOneSkip('worker_settings', _wsRow, null)){ const e=(await client().from('worker_settings').upsert(_wsRow,{onConflict:'farm_id'})).error; if(e) throw e; _srvOneWrote('worker_settings', _wsRow); } }
       var ws=(stw.workers||[]);
       if(ws.length){ const e=(await client().from('workers').upsert(ws.map(function(w){return wkrToDbFull(w,fid);}),{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
       var lgR=wkLedgerRows(stw,fid); await replaceAllRows('worker_ledger', fid, lgR);
@@ -4929,6 +4954,11 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   function _preMarked(areas){ return areas.some(function(a){ try{ return sync.isUnsent(a); }catch(e){ return true; } }); }
   load.prefetch = function(farmId, opts){
     var skip = (opts && opts.skip) || [];
+    /* -454 (UK-012): a brand-new farm reads none of these areas because the server holds none of their rows - so say so,
+       and the savers' "unchanged / untouched defaults" test applies from the first save (opening Crops on a new farm wrote
+       9 default area rows and a settings row nobody chose). Only for the skip a NEW farm asks for. */
+    if (farmId && skip.indexOf('crops') >= 0) { _srvNote('crop_compliance_areas', []); _srvOneNote('crop_compliance_settings', []); }
+    if (farmId && skip.indexOf('workers') >= 0) { _srvOneNote('worker_settings', []); }
     var mine = { fid: farmId, items: Object.create(null) };
     _pre = mine;
     if (!farmId) { mine.ready = Promise.resolve(); return mine.ready; }

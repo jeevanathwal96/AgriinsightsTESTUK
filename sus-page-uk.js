@@ -387,7 +387,15 @@
   function persistResults(c) {
     var s = S(); if (!s || !c || !c.manure) return;
     /* a farm with no stock, no store and no flock has no result to keep (and a fresh start must leave nothing behind) */
-    if (!c.manure.rows.length && !(c.store && c.store.capacityM3) && !c.sheep && !(c.n && c.n.has) && !(c.h && c.h.any)) return;
+    if (!c.manure.rows.length && !(c.store && c.store.capacityM3) && !c.sheep && !(c.n && c.n.has) && !(c.h && c.h.any)) {
+      /* -454 (UK-031): ...and a farm that HAD stock and now has none drops this year's stored figures. They stayed frozen at
+         the last herd's values (live: footprint 26.59 t, manure N 829 kg after the herd was deleted) for every reader of
+         sus_results - the phone among them. The keyed prune in AI.sus.saveAll removes them on the server; past years stay. */
+      var p0 = String(c.year), had = (s.results || []).length;
+      s.results = (s.results || []).filter(function (r) { return String(r.period) !== p0; });
+      if (s.results.length !== had) saveResultsSoon();
+      return;
+    }
     var p = String(c.year), at = new Date().toISOString(), M = c.manure, St = c.store || {}, sh = c.sheep;
     var want = [
       ['manure_n_ha', M.perHa, null, M.status], ['manure_n_kg', M.kg, null, M.status], ['holding_ha', c.holdingHa, null, null],
@@ -419,6 +427,9 @@
       changed = true;
     });
     if (changed) { if (_resT) clearTimeout(_resT); _resT = setTimeout(function () { _resT = null; try { if (typeof W.saveState === 'function') W.saveState(); } catch (er) {} try { if (W.AI && W.AI.sus && W.AI.farm && W.AI.farm.active()) W.AI.sus.saveAll(W.ST_SUS).catch(function () {}); } catch (er) {} }, 1500); }
+  /* -454 (UK-031): the same debounced save, for the drop above */
+  function saveResultsSoon() { if (_resT) clearTimeout(_resT); _resT = setTimeout(function () { _resT = null; try { if (typeof W.saveState === 'function') W.saveState(); } catch (er) {} try { if (W.AI && W.AI.sus && W.AI.farm && W.AI.farm.active()) W.AI.sus.saveAll(W.ST_SUS).catch(function () {}); } catch (er) {} }, 1500); }
+
   }
 
   /* ── words ── */
