@@ -4500,6 +4500,57 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   };
   /* ══ -443 TB-TESTS-SYNC-END ══ */
 
+  /* ══ -451 REMINDER-PREFS-BEGIN (Build B, owner 26-27 Nov 2026: Settings > Reminders) ═══════════════════════════════════════════
+     One person's reminder switches for one farm: reminder_prefs (farm_id, user_id), the table the phone already writes its own
+     switches to. This sends ONLY this screen's seven columns (an upsert sets only the columns it carries), with updated_at, and reads
+     the row back: a write the server kept its own row for (the updated_at guard) is not saved (Phase 2 lesson: a refusal is silent).
+     Never farms.prefs: that is one JSON value per farm, sent whole from this device's last read - a per-person switch there would be
+     one farmer's choice overwriting another's. Columns from uk-rem-b/sql/uk-remind-451.sql (NOT RUN); probed with a filter on the
+     column itself. Not there: the switches stay on this device and nothing errors, so the release can go out before the SQL. */
+  var CAN_REM = false, _remAsked = false;
+  var _REM_COLS = { email: 'by_email', push: 'by_push', roundup: 'tb_roundup', due: 'tb_due', cover: 'tb_cover', postmove: 'tb_postmove', restriction: 'tb_restriction' };
+  var _REM_KEYS = Object.keys(_REM_COLS);
+  async function _remProbe(){
+    if(_remAsked) return;
+    try{
+      const r = await client().from('reminder_prefs').select('tb_roundup').is('tb_roundup', null).limit(1);
+      if(!r.error){ CAN_REM = true; _remAsked = true; return; }
+      if(_susMissing(r.error)){ CAN_REM = false; _remAsked = true; return; }
+    }catch(e){}
+  }
+  async function _remUid(){ try{ const u = await auth.currentUser(); return (u && u.id) || null; }catch(e){ return null; } }
+  function remToDb(p){ var o = {}; _REM_KEYS.forEach(function(k){ o[_REM_COLS[k]] = !(p && p[k] === false); }); return o; }
+  function remFromDb(r){ var p = {}; _REM_KEYS.forEach(function(k){ p[k] = !(r && r[_REM_COLS[k]] === false); }); return p; }
+  const remind = {
+    can(){ return CAN_REM; }, asked(){ return _remAsked; },
+    async save(p){
+      const fid = farm.active(); if(!fid) return true;
+      await _remProbe();
+      if(!_remAsked){ var e0 = new Error('Failed to fetch (reminder settings not checked yet)'); e0.status = 0; throw e0; }
+      if(!CAN_REM) return true;                    /* no reminder columns on this project yet: this device keeps them */
+      const uid = await _remUid();
+      if(!uid){ var e1 = new Error('Failed to fetch (no signed-in person)'); e1.status = 0; throw e1; }
+      var cols = remToDb(p), row = Object.assign({ farm_id: fid, user_id: uid, updated_at: new Date().toISOString() }, cols);
+      const r = await client().from('reminder_prefs').upsert(row, { onConflict: 'farm_id,user_id' }).select('farm_id,user_id,' + _REM_KEYS.map(function(k){ return _REM_COLS[k]; }).join(','));
+      if(r.error){ if(_susMissing(r.error)){ CAN_REM = false; return true; } throw r.error; }
+      var back = (r.data || [])[0];
+      if(!back) return false;                      /* nothing came back: refused */
+      return Object.keys(cols).every(function(c){ return back[c] === cols[c]; }) ? true : false;   /* the server kept its own row: not saved */
+    }
+  };
+  /* The read: null = no reminder columns here (or nothing could be asked); {} = no row yet (every switch on, the defaults). */
+  load.remind = async function(farmId){
+    farmId = farmId || farm.active(); if(!farmId) return null;
+    await _remProbe();
+    if(!CAN_REM) return null;
+    const uid = await _remUid(); if(!uid) return null;
+    const r = await client().from('reminder_prefs').select('*').eq('farm_id', farmId).eq('user_id', uid).limit(1);
+    if(r.error){ if(_susMissing(r.error)){ CAN_REM = false; return null; } throw r.error; }
+    var row = (r.data || [])[0];
+    return row ? remFromDb(row) : {};
+  };
+  /* ══ -451 REMINDER-PREFS-END ══ */
+
   // ---- SAVE QUEUES -----------------------------------------------------------
   /* One save at a time per area, in the order the farmer made the changes.
 
@@ -4639,7 +4690,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     budget:    function(){ return (global.ST && global.ST.budgets) ? _syncRawCall('budget.save', budget, [global.ST.budgets]) : true; },
     rules:     function(){ var list = (typeof global.catRules === 'function') ? global.catRules() : (global.ST && global.ST.catRules); return list ? _syncRawCall('rules.saveAll', rules, [list]) : true; },
     sus:       function(){ return global.ST_SUS ? _syncRawCall('sus.saveAll', sus, [global.ST_SUS]) : true; },
-    tb:        function(){ return (global.ST_LS && global.ST_LS.tb) ? _syncRawCall('tb.saveAll', tb, [global.ST_LS.tb]) : true; }   /* -443 */
+    tb:        function(){ return (global.ST_LS && global.ST_LS.tb) ? _syncRawCall('tb.saveAll', tb, [global.ST_LS.tb]) : true; },   /* -443 */
+    remind:    function(){ var o = global.__aiDataOwner, P = global.ST && global.ST.remPrefsBy; return (o && o.uid && P && P[o.uid]) ? _syncRawCall('remind.save', remind, [P[o.uid]]) : true; }   /* -451 */
   };
   /* Is this area's data actually on the device right now? */
   var _CATCHUP_HAS = {
@@ -4656,7 +4708,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     budget:    function(){ return !!(global.ST && global.ST.budgets); },
     rules:     function(){ return !!(typeof global.catRules === 'function' || (global.ST && global.ST.catRules)); },
     sus:       function(){ return !!global.ST_SUS; },
-    tb:        function(){ return !!(global.ST_LS && global.ST_LS.tb); }   /* -443 */
+    tb:        function(){ return !!(global.ST_LS && global.ST_LS.tb); },   /* -443 */
+    remind:    function(){ var o = global.__aiDataOwner; return !!(o && o.uid && global.ST && global.ST.remPrefsBy && global.ST.remPrefsBy[o.uid]); }   /* -451 */
   };
   /* The app loads its own copy from this device (loadState) on the window 'load' event, while
      sign-in starts on DOMContentLoaded - so the catch-up below could run FIRST, with the state
@@ -4722,6 +4775,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   _syncWrap('rules',     'rules',     rules,       'saveAll');
   _syncWrap('sus',       'sus',       sus,         'saveAll');   /* Sustainability Phase 1 (-434-sus1) */
   _syncWrap('tb',        'tb',        tb,          'saveAll');   /* -443: TB tests (uk_tb_tests) */
+  _syncWrap('remind',    'remind',    remind,      'save');      /* -451: the person's reminder switches (reminder_prefs) */
   /* -411: the six writers that saved outside the queues. A failure used to print one
      console line under a green status and the next load wiped the row. Assets, recurring
      bills, co-op settlements and import batches go in as operations - replayed with the
@@ -4984,6 +5038,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
                          migrated: function(){ return Object.assign({}, _MIGRATED); } },
                 documents: documents, fuel: fuel, pairing: pairing,
                 sus: sus,   /* Sustainability Phase 1 (-434-sus1): eleven keyed tables, CAN_SUS probes, the 'sus' lane */
+                remind: remind, _remind: { toDb: remToDb, fromDb: remFromDb, cols: _REM_COLS, setCan: function(on){ CAN_REM = !!on; _remAsked = true; } },   /* -451: reminder switches (reminder_prefs), the 'remind' lane */
                 tb: tb, _tb: { toDb: tbTestToDb, fromDb: tbTestFromDb, setCan: function(on){ CAN_TB = !!on; _tbAsked = true; } },   /* -443: TB tests (uk_tb_tests), the 'tb' lane */
                 _sus: { tables: SUS_TABLES, setToDb: _susSetToDb, setFromDb: _susSetFromDb, caps: function(){ return Object.assign({}, CAN_SUS); }, colCaps: function(){ return Object.assign({}, CAN_SUS_COL); }, cinToDb: function(i, fid){ return cinToDb(i, fid); }, setNut: function(on){ CAN_INPUT_NUT = !!on; }, setCaps: function(o){ Object.keys(o||{}).forEach(function(t){ if(t in CAN_SUS){ CAN_SUS[t] = !!o[t]; _susAsked[t] = true; } if(t in CAN_SUS_COL){ CAN_SUS_COL[t] = !!o[t]; _susColAsked[t] = true; } }); } },
                 rules: rules,
