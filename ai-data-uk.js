@@ -371,6 +371,8 @@ let CAN_ASSET_INUSE  = false;
 let CAN_ASSET_FINANCE = false;
 let CAN_TXN_ASSETS   = false;      /* the transaction_assets join table */
 let CAN_MOVE_TXNREF  = false;      /* livestock_moves.txn_ref */
+let CAN_MOVE_TB450  = false;      /* -450: livestock_moves.from_nation / from_tb_area / to_scotland (tools/uk-tb-450.sql) */
+let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_name / read_date / booked / restriction_lifted */
 /* E9 part two - a building still going up, and the kit that went into it. Same probe as
    first_used: they arrive together in the migration that makes projects work. */
   let CAN_FARM_CONSENT = false;
@@ -540,7 +542,8 @@ let CAN_MOVE_TXNREF  = false;      /* livestock_moves.txn_ref */
     ['farms','home_money'], ['farms','paye_frequency'],   /* -415 */
     ['farm_devices','kind'], ['animals','registered_at'],   /* the phone app, phase 3 */
     ['crop_inputs','n_pct'],   /* Sustainability Phase 2 (-435-sus2) */
-    ['crop_compliance_readings','local_id']   /* -442-sus7 (B7) */
+    ['crop_compliance_readings','local_id'],   /* -442-sus7 (B7) */
+    ['uk_tb_tests','booked'], ['livestock_moves','from_nation']   /* -450: one ALTER per table adds all their columns */
   ];
 
   async function probeCaps(farmId){
@@ -576,6 +579,8 @@ let CAN_MOVE_TXNREF  = false;      /* livestock_moves.txn_ref */
        exist errors the same way a missing column does, which is all we need to know. */
     CAN_TXN_ASSETS    = keep(CAN_TXN_ASSETS,    'transaction_assets','asset_id');
     CAN_MOVE_TXNREF   = keep(CAN_MOVE_TXNREF,   'livestock_moves','txn_ref');
+    CAN_MOVE_TB450    = keep(CAN_MOVE_TB450,    'livestock_moves','from_nation');   /* -450 */
+    CAN_TB450         = keep(CAN_TB450,         'uk_tb_tests','booked');            /* -450 */
     /* The whole row-memory scheme rides on this one column. A project that has not
        run uk-relational-sync.sql keeps today's behaviour rather than having every
        write rejected - and one that HAS run it cannot lose the answer to a dropped
@@ -2189,9 +2194,10 @@ let CAN_MOVE_TXNREF  = false;      /* livestock_moves.txn_ref */
        write rather than just this field. Set on the row, not in the literal - an
        undefined value in the literal relies on JSON.stringify dropping the key. */
     if(CAN_MOVE_TXNREF) row.txn_ref = m.txnRef || null;
+    if(CAN_MOVE_TB450){ row.from_nation = _in(m.fromNation, ['eng','wal','sco','ni']); row.from_tb_area = _in(m.fromTbArea, ['HRA','Edge','LRA','unsure']); row.to_scotland = (m.toScotland === true) ? true : null; }   /* -450 (Q8, Q11) */
     return row;
   }
-  function moveFromDb(r){ var m={ id:r.local_id, herd:_numIf(r.herd_local_id), reason:r.reason||'', qty:Number(r.qty)||0, date:r.move_date||'', note:r.note||'', money:Number(r.money)||0 }; if(r.txn_ref) m.txnRef=r.txn_ref; if(r.cls) m.cls=r.cls; if(r.to_cls) m.toCls=r.to_cls; if(r.leaving) m.leaving=true; if(r.from_place) m.fromPlace=r.from_place; if(r.to_place) m.toPlace=r.to_place; if(r.transporter) m.transporter=r.transporter; if(r.veh_reg) m.vehReg=r.veh_reg; if(r.veh_make) m.vehMake=r.veh_make; return m; }
+  function moveFromDb(r){ var m={ id:r.local_id, herd:_numIf(r.herd_local_id), reason:r.reason||'', qty:Number(r.qty)||0, date:r.move_date||'', note:r.note||'', money:Number(r.money)||0 }; if(r.txn_ref) m.txnRef=r.txn_ref; if(r.cls) m.cls=r.cls; if(r.to_cls) m.toCls=r.to_cls; if(r.leaving) m.leaving=true; if(r.from_place) m.fromPlace=r.from_place; if(r.to_place) m.toPlace=r.to_place; if(r.transporter) m.transporter=r.transporter; if(r.veh_reg) m.vehReg=r.veh_reg; if(r.veh_make) m.vehMake=r.veh_make; if(r.from_nation) m.fromNation=r.from_nation; if(r.from_tb_area) m.fromTbArea=r.from_tb_area; if(r.to_scotland === true) m.toScotland=true; return m; }
   /* -467: the four correction columns. A live row carries only its history; removed_at goes
      up ONLY on a removed row. Sent as null from a live row it un-removed an entry that
      another tab had removed - a stale tab resurrected it on its next save. */
@@ -4418,18 +4424,29 @@ let CAN_MOVE_TXNREF  = false;      /* livestock_moves.txn_ref */
     }catch(e){}
   }
   var _TB_TYPES = ['Whole herd', 'Pre-movement', 'Re-test', 'Other'], _TB_RES = ['Clear', 'Inconclusive', 'Reactor'];
+  /* -450: a test also carries group (+ its name), readDate, booked and lifted. They ride in marks (jsonb, already on the table)
+     from the first save, so nothing is lost before tools/uk-tb-450.sql; once its columns exist they are sent there too. A booked
+     test has NO result: marks carries result:null as well, so a -449 device (which lays marks over the row) never reads it as
+     Clear. A missing result is no result - it is never read as Clear (it used to be). */
   function tbTestToDb(t, fid){
     var f = t.file || null, path = (f && f.url && !/^data:/.test(String(f.url))) ? String(f.url) : null;
-    var marks = {};
-    ['setLast', 'prevLast', 'setRestriction', 'prevRestriction', 'reactors'].forEach(function(k){ if(t[k] !== undefined) marks[k] = t[k]; });
-    return { farm_id: fid, local_id: String(t.id), test_date: _d(t.date) /* the day the test was injected */, type: _in(t.type, _TB_TYPES), result: _in(t.result, _TB_RES),
-             whole_herd_restricted: (t.result === 'Inconclusive') ? _b(t.herdRestricted) : null, whole_herd: t.wholeHerd === true ? true : null,
+    var marks = {}, bk = (t.booked === true);
+    ['setLast', 'prevLast', 'setRestriction', 'prevRestriction', 'reactors', 'group', 'groupName', 'readDate', 'booked', 'lifted'].forEach(function(k){ if(t[k] !== undefined) marks[k] = t[k]; });
+    if(bk) marks.result = null;
+    var row = { farm_id: fid, local_id: String(t.id), test_date: _d(t.date) /* the day the test was injected */, type: _in(t.type, _TB_TYPES), result: bk ? null : _in(t.result, _TB_RES),
+             whole_herd_restricted: (!bk && t.result === 'Inconclusive') ? _b(t.herdRestricted) : null, whole_herd: t.wholeHerd === true ? true : null,
              restrict_from: _d(t.restrictFrom), animals_tested: _i(t.tested), tester: _t(t.by, 200), notes: _t(t.notes, 2000),
              attachment_path: path, attachment_name: f ? _t(f.name, 200) : null, attachment_kind: f ? _in(f.kind, ['image', 'pdf']) : null,
              marks: Object.keys(marks).length ? marks : null };
+    if(CAN_TB450){ row.group_local_id = (t.group != null && String(t.group) !== '') ? String(t.group) : null; row.group_name = _t(t.groupName, 200);
+      row.read_date = _d(t.readDate); row.booked = bk; row.restriction_lifted = _d(t.lifted); }
+    return row;
   }
   function tbTestFromDb(r){
-    var t = { id: r.local_id, date: _d(r.test_date) || '', type: r.type || 'Other', result: r.result || 'Clear', sv: 1 };
+    var mk = r.marks; if(typeof mk === 'string'){ try{ mk = JSON.parse(mk); }catch(e){ mk = null; } }
+    var bk = (r.booked === true) || !!(mk && typeof mk === 'object' && mk.booked === true);
+    var t = { id: r.local_id, date: _d(r.test_date) || '', type: r.type || (bk ? '' : 'Other'), result: bk ? '' : (r.result || ''), sv: 1 };   /* -450: never 'Clear' by default */
+    if(!t.type) delete t.type;
     if(r.whole_herd_restricted === true || r.whole_herd_restricted === false) t.herdRestricted = r.whole_herd_restricted;
     if(r.whole_herd === true) t.wholeHerd = true;
     if(r.restrict_from) t.restrictFrom = _d(r.restrict_from);
@@ -4437,8 +4454,11 @@ let CAN_MOVE_TXNREF  = false;      /* livestock_moves.txn_ref */
     if(r.tester) t.by = r.tester;
     if(r.notes) t.notes = r.notes;
     if(r.attachment_path) t.file = { name: r.attachment_name || String(r.attachment_path).split('/').pop(), kind: r.attachment_kind || (/\.pdf$/i.test(r.attachment_path) ? 'pdf' : 'image'), url: r.attachment_path };
-    var m = r.marks; if(typeof m === 'string'){ try{ m = JSON.parse(m); }catch(e){ m = null; } }
-    if(m && typeof m === 'object') Object.keys(m).forEach(function(k){ t[k] = m[k]; });
+    var m = mk;
+    if(m && typeof m === 'object') Object.keys(m).forEach(function(k){ if(k !== 'result') t[k] = m[k]; });
+    if(r.group_local_id) t.group = String(r.group_local_id); if(r.group_name) t.groupName = r.group_name;
+    if(r.read_date) t.readDate = _d(r.read_date); if(r.restriction_lifted) t.lifted = _d(r.restriction_lifted);
+    if(bk) t.booked = true; else delete t.booked;
     return t;
   }
   var _tbMem = Object.create(null), _tbKnown = Object.create(null);
