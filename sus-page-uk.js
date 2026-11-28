@@ -488,9 +488,14 @@
   }
   /* -441 (UX-04): a legal job put off with "Later" is still true, so it is never "Nothing by law": "Due later: …" until it is back */
   function lawLater(jobs) { return (jobs || []).filter(function (j) { return j.kind === 'law' && !j.open && j.status === 'later'; }); }
+  /* -453 (UK-008, owner sign-off 28 Nov, option a): the Livestock legal gaps (CPH, holding register, medicine book, TB,
+     the inventory) count here too - read from the app (ukLivestockLegalGaps), never stored as Sustainability jobs. Live -450
+     said "Nothing by law" while Livestock said a CPH is required before keeping cattle. */
+  function lsGaps() { try { return typeof W.ukLivestockLegalGaps === 'function' ? (W.ukLivestockLegalGaps() || []) : []; } catch (er) { return []; } }
+  W.susLsGaps = lsGaps;
   function lawPill(jobs) {
-    var law = (jobs || []).filter(function (j) { return j.open && j.kind === 'law'; }), lt = lawLater(jobs);
-    if (law.length) return ['a', pl(law.length, 'job') + ' by law' + (lt.length ? ', ' + N(lt.length) + ' due later' : '')];
+    var law = (jobs || []).filter(function (j) { return j.open && j.kind === 'law'; }), lt = lawLater(jobs), lg = lsGaps(), n = law.length + lg.length;
+    if (n) return ['a', pl(n, 'job') + ' by law' + (lt.length ? ', ' + N(lt.length) + ' due later' : '')];
     if (lt.length) return ['a', 'Due later: ' + pl(lt.length, 'job') + ' by law'];
     return ['g', 'Nothing by law'];
   }
@@ -516,7 +521,16 @@
     return h;
   }
   function jobsHtml(jobs) {
-    if (!jobs.length) return '<p class="sus-mini">Nothing to do here at the moment.</p>';
+    var lg = lsGaps();
+    /* -453 (UK-008): Livestock's legal gaps first, each opening Livestock at that record (the inspector card's own landing) */
+    var lgH = lg.length ? lg.map(function (g) {
+      return '<div class="sus-job sus-lsgap"><div class="sus-jm"><span class="sus-kind law">By law</span><b>' + e(g.title) + '</b><p class="sus-mini">' + e(g.why) + ' Kept in Livestock.</p></div><div class="sus-ja"><button class="btn-sec sm" data-sa="jobgo" data-v="' + e(g.fx ? 'fx:' + g.fx : (g.sus || 'register')) + '">Open</button></div></div>';
+    }).join('') : '';
+    if (!jobs.length) return lgH || '<p class="sus-mini">Nothing to do here at the moment.</p>';
+    if (lgH) return lgH + jobsHtmlEngine(jobs);
+    return jobsHtmlEngine(jobs);
+  }
+  function jobsHtmlEngine(jobs) {
     var open = jobs.filter(function (j) { return j.open; }), shut = jobs.filter(function (j) { return !j.open; });
     var row = function (j) {
       var due = j.dueIn == null ? '' : j.dueIn < 0 ? pl(-j.dueIn, 'day') + ' over' : j.dueIn === 0 ? 'due today' : 'in ' + pl(j.dueIn, 'day');
@@ -1077,6 +1091,7 @@
     }
   }
   function goTo(v) {
+    if (typeof v === 'string' && v.indexOf('fx:') === 0) { if (typeof W.fxGo === 'function') W.fxGo(v.slice(3)); return; }   /* -453 (UK-008): a Livestock record */
     if (v === 'setup') { setupOpen(0); return; }
     if (v === 'setup2') { setupOpen(1); return; }
     if (v === 'addstock') { livestockOn(); _ui.showStock = true; setupOpen(1); return; }   /* -440 (UX-10) */   /* -440: the step 2 answers (rented land, the kind of beef herd) */
