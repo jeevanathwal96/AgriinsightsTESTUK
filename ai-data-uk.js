@@ -4660,7 +4660,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
         opId = 'op' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
         u.ops.push({ id: opId, area: area, mod: o.op.mod, method: o.op.method, args: o.op.args, tries: 0 });
         _unsentWrite(u);
-      } else if(!o.op && !u.areas[area]){ u.areas[area] = true; _unsentWrite(u); }
+      } else if(!o.op && !o.catchup){ u.areas[area] = Date.now(); _unsentWrite(u); }   /* -466 (UK-034): the time of the latest change waiting to go */
+      else if(!o.op && !u.areas[area]){ u.areas[area] = true; _unsentWrite(u); }
     }
     if(!o.op) L.lastSave = run;
     if(gated) L.waiting++; else L.running++;
@@ -4723,6 +4724,26 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     tb:        function(){ return (global.ST_LS && global.ST_LS.tb) ? _syncRawCall('tb.saveAll', tb, [global.ST_LS.tb]) : true; },   /* -443 */
     remind:    function(){ var o = global.__aiDataOwner, P = global.ST && global.ST.remPrefsBy; return (o && o.uid && P && P[o.uid]) ? _syncRawCall('remind.save', remind, [P[o.uid]]) : true; }   /* -451 */
   };
+  /* -466 (UK-034): the tables that hold each area on the server, to tell whether the server has a change newer than one this
+     device never sent (a tab closed mid-save, then the farm edited on another device). */
+  var _CATCHUP_TABLES = {
+    settings: ['farms'], loans: ['loans','overdrafts'], livestock: ['herds','livestock_moves','livestock_counts'], crops: ['crop_lands','crop_compliance_settings'],
+    orchard: ['orchard_blocks','orchard_compliance_items'], plan: ['plan_crops','plan_events'], workers: ['workers','worker_settings'], fuel: ['fuel_issues'],
+    rain: ['rainfall_readings','rainfall_gauges'], documents: ['farm_documents'], budget: ['budgets','budget_cells'], rules: ['category_rules'],
+    sus: ['sus_settings','sus_tasks'], tb: ['uk_tb_tests'], remind: ['reminder_prefs']
+  };
+  async function _serverNewerThan(area, ts){
+    var fid = farm.active(), T = _CATCHUP_TABLES[area]; if(!fid || !T || typeof ts !== 'number') return false;
+    for(var i = 0; i < T.length; i++){
+      try{
+        var q = client().from(T[i]).select('updated_at').order('updated_at', { ascending: false }).limit(1);
+        q = (T[i] === 'farms') ? q.eq('id', fid) : q.eq('farm_id', fid);
+        var r = await q; if(r.error || !r.data || !r.data[0] || !r.data[0].updated_at) continue;
+        if(Date.parse(r.data[0].updated_at) > ts + 2000) return true;   /* 2 s for clock difference */
+      }catch(e){}
+    }
+    return false;
+  }
   /* Is this area's data actually on the device right now? */
   var _CATCHUP_HAS = {
     settings:  function(){ return !!global.ST; },
@@ -4891,6 +4912,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     localReady(){ _localReady = true; _localWaiters.splice(0).forEach(function(f){ try{ f(); }catch(e){} }); _syncEmit(); },
     isLocalReady(){ return _localReady; },
     whenLocalReady(ms){ return _whenLocalReady(ms); },
+    _serverNewerThan: _serverNewerThan,
     async catchUp(){
       if(!farm.active()) return;
       /* Never before this device's own data is in place: sending nothing and clearing the marks
@@ -4909,10 +4931,22 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       });
       _unsentWrite(u);
       var jobs = u.ops.map(function(x){ return _replayOp(x).catch(_syncNoop); });
+      /* -466 (UK-034): an area whose unsent change is OLDER than what the server now has is not sent - the newer copy is kept and
+         loads as normal, and the farmer is told. Marks from before -466 carry no time and are sent as before. */
+      var _stale = [];
+      for(var _a of Object.keys(u.areas)){
+        if(typeof u.areas[_a] === 'number' && await _serverNewerThan(_a, u.areas[_a])) _stale.push(_a);
+      }
+      if(_stale.length){
+        var u2 = _unsentRead(); _stale.forEach(function(a){ delete u2.areas[a]; }); _unsentWrite(u2);
+        _stale.forEach(function(a){ delete u.areas[a]; });
+        try{ console.warn('Not sent: older than the saved copy on the server -', _stale.join(', ')); }catch(e){}
+        try{ global.__aiStaleKept = _stale.slice(); if(typeof global.toast === 'function') global.toast('Some changes left on this device from an earlier visit were older than your saved farm, so the newer copy was kept ('+_stale.join(', ')+').', 'info'); }catch(e){}
+      }
       Object.keys(u.areas).forEach(function(a){
         /* An area whose data is not on this device cannot be sent - and must not be marked as
            sent either, or the next load would write over it. */
-        if(_CATCHUP[a] && _CATCHUP_HAS[a] && _CATCHUP_HAS[a]()) jobs.push(_queue(a, _CATCHUP[a], { gate: false }).catch(_syncNoop));
+        if(_CATCHUP[a] && _CATCHUP_HAS[a] && _CATCHUP_HAS[a]()) jobs.push(_queue(a, _CATCHUP[a], { gate: false, catchup: true }).catch(_syncNoop));
       });
       return Promise.all(jobs).then(function(){ _syncCatching = false; _syncEmit(); });
     },
