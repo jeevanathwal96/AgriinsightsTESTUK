@@ -3332,13 +3332,18 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     contract_brk:ct.brk||null, contract_days:ct.days||null, contract_payday:ct.payday||null,
     contract_method:ct.method||null, contract_prob:ct.prob||null };
     /* -391: {rates:{workerId:{sun,ph,ot}}, extra:{...builder switches}} */
-    if(CAN_WKS_EXTRA) o.contract_extra=JSON.stringify({ rates:(stw.contractRates&&typeof stw.contractRates==='object')?stw.contractRates:{}, extra:(ct.extra&&typeof ct.extra==='object')?ct.extra:null });
+    if(CAN_WKS_EXTRA){ var _cx={ rates:(stw.contractRates&&typeof stw.contractRates==='object')?stw.contractRates:{}, extra:(ct.extra&&typeof ct.extra==='object')?ct.extra:null };
+      /* -455 (UK-028): pay and tax this farm paid a worker before it used the app, this tax year: {workerId:{sy,pay,tax}}. Only written
+         when there is some, so a farm without it keeps the same row (and the -454 unchanged-row check still holds). */
+      if(stw.paidBefore && typeof stw.paidBefore==='object' && Object.keys(stw.paidBefore).length) _cx.pb=stw.paidBefore;
+      o.contract_extra=JSON.stringify(_cx); }
     return o; }
   function wkSettApply(stw, r){ if(!r) return;
     if(r.contract_extra){
       try{ var cx=(typeof r.contract_extra==='string')?JSON.parse(r.contract_extra):r.contract_extra;
         if(cx && cx.rates && typeof cx.rates==='object') stw.contractRates=cx.rates;
         if(cx && cx.extra && typeof cx.extra==='object'){ stw.contractTemplate=stw.contractTemplate||{}; stw.contractTemplate.extra=cx.extra; }
+        if(cx) stw.paidBefore=(cx.pb && typeof cx.pb==='object') ? cx.pb : {};   /* -455 (UK-028) */
       }catch(e){}
     }
     if(r.nmw_rate!=null) stw.nmwRate=Number(r.nmw_rate);
@@ -3418,7 +3423,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     async saveAll(stw){
       if(!stw) return;
       const fid=farm.active(); if(!fid) return;
-      const snap=JSON.stringify({ w:stw.workers, s:[stw.nmwRate,stw.hoursWeek,stw.taxThreshold,(stw.compliance&&stw.compliance.levyRegistered),stw.contractTemplate,stw.contractRates], p:stw.paye, b:stw.bonus, e:stw.extra, sd:stw.seasonal, r:stw.payRuns });
+      const snap=JSON.stringify({ w:stw.workers, s:[stw.nmwRate,stw.hoursWeek,stw.taxThreshold,(stw.compliance&&stw.compliance.levyRegistered),stw.contractTemplate,stw.contractRates,stw.paidBefore||null], p:stw.paye, b:stw.bonus, e:stw.extra, sd:stw.seasonal, r:stw.payRuns });
       if(snap===_wkSnap) return;
       { var _wsRow=wkSettToDb(stw,fid);   /* -454 (UK-012): not re-sent when it is the server's own row */
         if(!_srvOneSkip('worker_settings', _wsRow, null)){ const e=(await client().from('worker_settings').upsert(_wsRow,{onConflict:'farm_id'})).error; if(e) throw e; _srvOneWrote('worker_settings', _wsRow); } }
