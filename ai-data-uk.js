@@ -1278,6 +1278,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   const load = {
     async financeCore(farmId) {
       if (!farmId) throw new Error('No active farm');
+      const _readAt = Date.now();   /* -468 (PH-023): when this read began, so the merge can tell a row deleted elsewhere from one synced during the read */
       /* -400 (B9): everything here starts at once, where its inputs allow. The ONE ordering rule
          kept: a read whose column list or whose very existence is decided by a CAN_* flag waits
          for the column probe - the farm's budget settings (budget_cat_targets / tax_paid /
@@ -1392,6 +1393,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
         }
       }
       return {
+        readAt:     _readAt,
         accounts:   acc.data || [],
         categories: catMaps.list,
         batches:    impBatches,
