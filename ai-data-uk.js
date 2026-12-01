@@ -372,6 +372,7 @@ let CAN_ASSET_FINANCE = false;
 let CAN_TXN_ASSETS   = false;      /* the transaction_assets join table */
 let CAN_MOVE_TXNREF  = false;      /* livestock_moves.txn_ref */
 let CAN_MOVE_TB450  = false;      /* -450: livestock_moves.from_nation / from_tb_area / to_scotland (tools/uk-tb-450.sql) */
+let CAN_LOAN_START  = false;      /* -469 (XC-08): loans.start_ym - the month a loan started, typed once (tools/uk-469-loan-start.sql) */
 let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_name / read_date / booked / restriction_lifted */
 /* E9 part two - a building still going up, and the kit that went into it. Same probe as
    first_used: they arrive together in the migration that makes projects work. */
@@ -543,7 +544,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     ['farm_devices','kind'], ['animals','registered_at'],   /* the phone app, phase 3 */
     ['crop_inputs','n_pct'],   /* Sustainability Phase 2 (-435-sus2) */
     ['crop_compliance_readings','local_id'],   /* -442-sus7 (B7) */
-    ['uk_tb_tests','booked'], ['livestock_moves','from_nation']   /* -450: one ALTER per table adds all their columns */
+    ['uk_tb_tests','booked'], ['livestock_moves','from_nation'],   /* -450: one ALTER per table adds all their columns */
+    ['loans','start_ym']   /* -469 (XC-08) */
   ];
 
   async function probeCaps(farmId){
@@ -581,6 +583,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     CAN_MOVE_TXNREF   = keep(CAN_MOVE_TXNREF,   'livestock_moves','txn_ref');
     CAN_MOVE_TB450    = keep(CAN_MOVE_TB450,    'livestock_moves','from_nation');   /* -450 */
     CAN_TB450         = keep(CAN_TB450,         'uk_tb_tests','booked');            /* -450 */
+    CAN_LOAN_START    = keep(CAN_LOAN_START,    'loans','start_ym');               /* -469 */
     /* The whole row-memory scheme rides on this one column. A project that has not
        run uk-relational-sync.sql keeps today's behaviour rather than having every
        write rejected - and one that HAS run it cannot lose the answer to a dropped
@@ -822,7 +825,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   /* Called from every load with rows exactly as the server returned them.
      Replaces the table's memory outright: a fresh load is fresh truth. */
   function _srvNote(table,rows){
-    var t={ rows:Object.create(null), ids:[], maxUa:null, loaded:true };   // loaded: a real load filled this (-448)
+    var t={ rows:Object.create(null), ids:[], maxUa:null, loaded:true, raw:(rows||[]).slice() };   // loaded: a real load filled this (-448); raw: the set as loaded (-469, replaceAllRows)
     (rows||[]).forEach(function(r){
       if(!r || typeof r!=='object') return;
       var k=_srvKey(table,r); if(k!=null) t.rows[k]=r;
@@ -1047,6 +1050,12 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     var t = _SRV[table];
     if(!t){ t = _SRV[table] = { rows:Object.create(null), ids:[], maxUa:false }; }
     (rows||[]).forEach(function(r){ var k = _srvKey(table, r); if(k != null && !(k in t.rows)) t.rows[k] = r; });
+  }
+  /* -469 (XC-06): after an upsert, the rows sent ARE the server's now (_srvWrote keeps the first copy it saw). */
+  function _srvSent(table, rows){
+    var t = _SRV[table];
+    if(!t){ t = _SRV[table] = { rows:Object.create(null), ids:[], maxUa:false }; }
+    (rows||[]).forEach(function(r){ var k = _srvKey(table, r); if(k != null) t.rows[k] = r; });
   }
   /* And a row the prune has deleted leaves the memory, so the next save does not try again. */
   function _srvForgetRows(table, field, values, filter){
@@ -1646,7 +1655,10 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     return { scen: scen, cells: cells };
   }
   /* Only rows that differ from the server's copy as this device knows it (row memory); everything when it knows none. */
-  function _gridChanged(table, rows){ var t = _SRV[table]; if (!t) return rows; return rows.filter(function (r) { var k = _srvKey(table, r); return !(k != null && t.rows[k] && _srvSame(t.rows[k], r)); }); }
+  function _gridChanged(table, rows){ var t = _SRV[table]; if (!t) return rows;
+    /* -469: two rows with the same key send the whole set, so the server refuses it as before (never a silent overwrite of one row by the other) */
+    var _seen = {}, _dup = rows.some(function (r) { var k = _srvKey(table, r); if (k == null) return false; if (_seen[k]) return true; _seen[k] = 1; return false; }); if (_dup) return rows;
+    return rows.filter(function (r) { var k = _srvKey(table, r); return !(k != null && t.rows[k] && _srvSame(t.rows[k], r)); }); }
   const budget = {
     /* Persist the budget: the month rows and the settings on the farm row. -398 (B7 F10): ONLY what changed - a month
        row whose figure differs from the server's, a farm-row field whose value differs. Every call used to upsert every
@@ -1938,7 +1950,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       funds_for: l.fundsFor || null, archived: !!l.archived,
       asset_id: extra.assetUuid || null,
       confirmed_off: (extra.confOff != null) ? Number(extra.confOff) : null,
-      confirmed_month: extra.confMonth || null };
+      confirmed_month: extra.confMonth || null,
+      ...(CAN_LOAN_START ? { start_ym: (l.startYM && /^\d{4}-\d{2}$/.test(l.startYM)) ? l.startYM : null } : {}) };   /* -469 (XC-08) */
   }
   function loanFromDb(r) {
     var m = { id: r.local_id, icon: r.icon || '\uD83C\uDFE6', name: r.name || '', lender: r.lender || '',
@@ -1946,6 +1959,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       rate: Number(r.rate) || 0, payment: Number(r.payment) || 0, next: r.next_label || 'next month',
       fundsFor: r.funds_for || undefined };
     if (r.asset_id) m._assetUuid = r.asset_id;          // resolved to a local id after assets load
+    if (r.start_ym && /^\d{4}-\d{2}$/.test(r.start_ym)) m.startYM = r.start_ym;   /* -469 (XC-08) */
     if (r.confirmed_off != null) m._confOff = Number(r.confirmed_off);
     if (r.confirmed_month) m._confMonth = r.confirmed_month;
     return m;
@@ -2007,9 +2021,12 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       });
       const oRows = oList.map(function (o) { return Object.assign({ farm_id: fid }, odToDb(o)); });
       const cRows = cList.map(function (o) { return Object.assign({ farm_id: fid }, coopToDb(o)); });
-      if (lRows.length) { const e = (await client().from('loans').upsert(lRows, { onConflict: 'farm_id,local_id' })).error; if (e) throw e; }
-      if (oRows.length) { const e = (await client().from('overdrafts').upsert(oRows, { onConflict: 'farm_id,local_id' })).error; if (e) throw e; }
-      if (cRows.length) { const e = (await client().from('coop_accounts').upsert(cRows, { onConflict: 'farm_id,local_id' })).error; if (e) throw e; }
+      /* -469 (XC-06, SA -531): only the rows that differ from the server's. renderLoans saves on every draw, and the snapshot
+         starts empty, so opening Loans after a load re-sent every loan, overdraft and co-op account. */
+      const lS = _gridChanged('loans', lRows), oS = _gridChanged('overdrafts', oRows), cS = _gridChanged('coop_accounts', cRows);
+      if (lS.length) { const e = (await client().from('loans').upsert(lS, { onConflict: 'farm_id,local_id' })).error; if (e) throw e; _srvSent('loans', lS); }
+      if (oS.length) { const e = (await client().from('overdrafts').upsert(oS, { onConflict: 'farm_id,local_id' })).error; if (e) throw e; _srvSent('overdrafts', oS); }
+      if (cS.length) { const e = (await client().from('coop_accounts').upsert(cS, { onConflict: 'farm_id,local_id' })).error; if (e) throw e; _srvSent('coop_accounts', cS); }
       _loanSnap = snap;
       return true;
     },
@@ -2156,6 +2173,15 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       if (add.length){ const ins0 = await client().from(table).insert(add); if (ins0.error) throw ins0.error; }
       return;
     }
+    /* -469 (XC-06, SA -531): one worker edit re-inserted and deleted every ledger, leave, document and pay-applied row. The set
+       this device loaded (or last wrote) is remembered; an identical set is not written again. Compared on the columns sent. */
+    { const T = _SRV[table];
+      if (T && T.raw && T.raw.length === (rows||[]).length){
+        const cm = Object.create(null); (rows||[]).forEach(function(r){ Object.keys(r).forEach(function(k){ cm[k]=1; }); });
+        const cols = Object.keys(cm);
+        const a = (rows||[]).map(function(r){ return _rowKey(r, cols); }).sort().join('\n'), b = T.raw.map(function(r){ return _rowKey(r, cols); }).sort().join('\n');
+        if (a === b) return;
+      } }
     /* Insert BEFORE deleting, so a failed write leaves the previous state intact -
        the 6 Sep 2026 behaviour this function was written for, kept exactly. */
     let newIds = [];
@@ -2171,6 +2197,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     /* What this device now holds, so a second save in the same session prunes its
        own previous rows rather than the ids it loaded. */
     _srvSetIds(table, newIds);
+    if (_SRV[table]) _SRV[table].raw = (rows||[]).slice();   /* -469: what the server now holds */
   }
 
   function _inList(keep){ return '('+keep.map(function(k){return '"'+String(k).replace(/"/g,'')+'"';}).join(',')+')'; }
@@ -3430,12 +3457,13 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       { var _wsRow=wkSettToDb(stw,fid);   /* -454 (UK-012): not re-sent when it is the server's own row */
         if(!_srvOneSkip('worker_settings', _wsRow, null)){ const e=(await client().from('worker_settings').upsert(_wsRow,{onConflict:'farm_id'})).error; if(e) throw e; _srvOneWrote('worker_settings', _wsRow); } }
       var ws=(stw.workers||[]);
-      if(ws.length){ const e=(await client().from('workers').upsert(ws.map(function(w){return wkrToDbFull(w,fid);}),{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
+      { const wR=_gridChanged('workers', ws.map(function(w){return wkrToDbFull(w,fid);}));   /* -469 (XC-06): only the workers that changed */
+        if(wR.length){ const e=(await client().from('workers').upsert(wR,{onConflict:'farm_id,local_id'})).error; if(e) throw e; _srvSent('workers', wR); } }
       var lgR=wkLedgerRows(stw,fid); await replaceAllRows('worker_ledger', fid, lgR);
       var lvR=wkLeaveRows(stw,fid); await replaceAllRows('worker_leave_log', fid, lvR);
       var dcR=wkDocRows(stw,fid); await replaceAllRows('worker_docs', fid, dcR);
-      var peR=wkPayrollRows(stw,fid); if(peR.length){ const e=(await client().from('payroll_entries').upsert(peR,{onConflict:'farm_id,period_label,worker_local_id'})).error; if(e) throw e; }
-      var prR=(stw.payRuns||[]).map(function(r){return payRunToDb(r,fid);}); if(prR.length){ const e=(await client().from('pay_runs').upsert(prR,{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
+      var peR=_gridChanged('payroll_entries', wkPayrollRows(stw,fid)); if(peR.length){ const e=(await client().from('payroll_entries').upsert(peR,{onConflict:'farm_id,period_label,worker_local_id'})).error; if(e) throw e; _srvSent('payroll_entries', peR); }
+      var prR=_gridChanged('pay_runs', (stw.payRuns||[]).map(function(r){return payRunToDb(r,fid);})); if(prR.length){ const e=(await client().from('pay_runs').upsert(prR,{onConflict:'farm_id,local_id'})).error; if(e) throw e; _srvSent('pay_runs', prR); }
       var paR=payAppliedRows(stw,fid); await replaceAllRows('pay_run_applied', fid, paR);
       _wkSnap=snap;
       return true;

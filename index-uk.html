@@ -7,7 +7,7 @@
 
 <meta name="description" content="AgriInsights UK — making farm finances simple for UK farmers. Track costs, plan your season, stay ready for Making Tax Digital and keep your farm records straight."/>
 <meta name="theme-color" content="#1B4332"/>
-<meta name="ai-build" content="uk-2026-12-01-468a"/>
+<meta name="ai-build" content="uk-2026-12-01-469"/>
 <meta name="color-scheme" content="light"/>
 <meta property="og:title" content="AgriInsights — Making Farm Finances Simple"/>
 <meta property="og:description" content="The farm finance app built for UK farmers. Track every pound, plan your season, stay MTD-ready — all in one place."/>
@@ -31,7 +31,7 @@
 <script defer src="vendor/chart.umd.js"></script>
 
 <script src="vendor/supabase.js"></script>
-<script src="ai-data-uk.js?v=uk169"></script>
+<script src="ai-data-uk.js?v=uk170"></script>
 <script src="ai-auth-uk.js?v=uk122"></script>
 
 <script src="sus-engine-uk.js?v=uk15"></script>
@@ -9106,7 +9106,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
   </div>
   <div class="sb-foot">
     <div class="offline"><div class="ot"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M1.3 7.8C2.5 6.6 4 5.7 5.7 5.2"/><path d="M22.6 7.8C21.4 6.6 19.9 5.7 18.2 5.2"/><path d="M12 12a2 2 0 100 4 2 2 0 000-4z"/><path d="M5 12.5C6.3 11 8.4 10 12 10s5.7 1 7 2.5"/></svg><span data-t="offline.title">Offline Mode</span></div><div class="os" data-t="offline.sub">Working offline. Data syncs when online.</div></div>
-    <div class="contact-card"><div class="contact-bar"><svg viewBox="0 0 40 24" width="60" style="opacity:.3"><circle cx="14" cy="12" r="8" fill="white"/><rect x="24" y="7" width="14" height="10" rx="3" fill="white"/></svg></div><div class="contact-body"><div class="ct">Need help?</div><div class="cs">Talk to a real person who understands farming.</div><div class="btn-contact" onclick="toast('Opening support...','info')">Contact Support</div></div></div>
+    <div class="contact-card"><div class="contact-bar"><svg viewBox="0 0 40 24" width="60" style="opacity:.3"><circle cx="14" cy="12" r="8" fill="white"/><rect x="24" y="7" width="14" height="10" rx="3" fill="white"/></svg></div><div class="contact-body"><div class="ct">Need help?</div><div class="cs">Talk to a real person who understands farming.</div><div class="btn-contact" onclick="aiContactSupport()">Contact Support</div></div></div>
   </div>
 </aside>
 
@@ -12432,10 +12432,11 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
             </select>
         </div>
         <div class="fg1" style="margin-top:12px"><label>How you work out profit <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="Why we ask">i</button><span class="set-pop"><b>Cash basis</b> counts money when it moves. <b>Accruals</b> counts it when the sale or cost happens, whichever comes first. The cash basis is now the default for sole traders — but it <b>blocks farmers&rsquo; averaging</b>, which is usually worth more to a farm with swinging profits. Ask your accountant before switching.</span></span></label>
-            <select id="set-basis">
-              <option value="accruals">Accruals — keeps farmers&rsquo; averaging available</option>
-              <option value="cash">Cash basis — simpler, but no averaging</option>
+            <select id="set-basis" onchange="var n=document.getElementById('set-basis-note'); if(n) n.innerHTML=ukBasisNote(this.value);">
+              <option value="cash">Cash basis &mdash; HMRC&rsquo;s default since April 2024</option>
+              <option value="accruals">Accruals (traditional accounting) &mdash; tick the box on your return every year</option>
             </select>
+            <div id="set-basis-note" class="hint" style="margin-top:6px;font-size:12px;line-height:1.5"></div>
         </div>
         <div class="fg2">
           <div><label>Unique Taxpayer Reference (UTR) <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="What is this">i</button><span class="set-pop"><b>Your 10-digit HMRC reference.</b> It's on any letter from HMRC, your Self Assessment return, or in your Personal Tax Account. We use it only to label the tax reports you export.</span></span></label><input id="set-taxno" placeholder="e.g. 1234567890"/></div>
@@ -13059,7 +13060,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
 </div>
 </div>
-<script src="js/app-2-6a61e621bc.js"></script>
+<script src="js/app-2-fb1f395f28.js"></script>
 
 
 <div class="imp-bg" id="imp-hub-bg">
@@ -13615,7 +13616,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 </style>
 <div class="kdt-modal" id="kpi-modal" onclick="if(event.target===this)kpiClose()"><div class="kdt-card" id="kpi-card"></div></div>
 <div id="kpi-trail"></div>
-<script id="kpi-detail-js" src="js/app-3-1149a47be8.js"></script>
+<script id="kpi-detail-js" src="js/app-3-116b62bac3.js"></script>
 
 <script id="bg-grid-js" src="js/app-4-d06f138a32.js"></script>
 
