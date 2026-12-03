@@ -3365,6 +3365,11 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       /* -455 (UK-028): pay and tax this farm paid a worker before it used the app, this tax year: {workerId:{sy,pay,tax}}. Only written
          when there is some, so a farm without it keeps the same row (and the -454 unchanged-row check still holds). */
       if(stw.paidBefore && typeof stw.paidBefore==='object' && Object.keys(stw.paidBefore).length) _cx.pb=stw.paidBefore;
+      /* -469a: overtime and Christmas Day / New Year's Day hours (XC-01, XC-02) have no payroll_entries column; they ride here as
+         {label:{workerId:{ot,xm}}}, written only when there are some, so a farm without them keeps the same row. */
+      var _xh={}, _E=stw.extra||{}; Object.keys(_E).forEach(function(L){ var m=_E[L]||{}; Object.keys(m).forEach(function(wid){ var e=m[wid]||{}, ot=Number(e.ot)||0, xm=Number(e.xm)||0;
+        if(ot||xm){ var h=(_xh[L]=_xh[L]||{})[wid]={}; if(ot) h.ot=ot; if(xm) h.xm=xm; } }); });
+      if(Object.keys(_xh).length) _cx.xh=_xh;
       o.contract_extra=JSON.stringify(_cx); }
     return o; }
   function wkSettApply(stw, r){ if(!r) return;
@@ -3384,6 +3389,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   function wkLedgerRows(stw, fid){ var rows=[]; (stw.workers||[]).forEach(function(w){ (w.ledger||[]).forEach(function(e,i){ rows.push({ farm_id:fid, worker_local_id:String(w.id), entry_date:e.date||null, kind:e.kind||null, amt:(e.amt!=null)?Number(e.amt):null, note:e.note||null, sort_idx:i }); }); }); return rows; }
   function wkLeaveRows(stw, fid){ var rows=[]; (stw.workers||[]).forEach(function(w){ (w.leaveLog||[]).forEach(function(e,i){ rows.push({ farm_id:fid, worker_local_id:String(w.id), leave_type:e.type||null, days:(e.days!=null)?Number(e.days):null, log_date:e.date||null, sort_idx:i }); }); }); return rows; }
   function wkDocRows(stw, fid){ var rows=[]; (stw.workers||[]).forEach(function(w){ (w.docs||[]).forEach(function(d,i){ rows.push({ farm_id:fid, worker_local_id:String(w.id), doc_id:d.id||null, name:d.name||null, doc_type:d.type||null, mime:d.mime||null, size:(d.size!=null)?parseInt(d.size,10):null, added_date:d.date||null, url:d.url||null, sort_idx:i }); }); }); return rows; }   // metadata only; blob deferred to Storage
+  var _wkGone=Object.create(null);   /* -469a: 'run:<id>' / 'w:<id>' -> when this device removed it */
   function wkPayrollRows(stw, fid){ var by={};
     function ensure(L,wid){ var k=L+'\u0000'+wid; var r=by[k]; if(!r){ r=by[k]={ farm_id:fid, period_label:L, worker_local_id:String(wid), paye:0, bonus:0, sunday:0, holiday:0, seasonal_days:0 }; if(CAN_PE_PARTDAYS) r.part_days=null; } return r; }
     var P=stw.paye||{}; Object.keys(P).forEach(function(L){ var m=P[L]||{}; Object.keys(m).forEach(function(wid){ ensure(L,wid).paye=Number(m[wid])||0; }); });
@@ -3435,15 +3441,23 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     _srvNote('worker_ledger', lg.data);     _srvNote('worker_leave_log', lv.data);
     _srvNote('worker_docs', dc.data);       _srvNote('payroll_entries', pe.data);
     _srvNote('pay_runs', pr.data);          _srvNote('pay_run_applied', pa.data);
-    var workers=(wk.data||[]).map(wkrFromDb);
+    /* -469a (live check 3 Dec): after Undo a pay run came back on screen - a refresh read the server before the delete landed.
+       Rows removed on this device in the last 2 minutes are left out of a load. */
+    var _gN=Date.now(); Object.keys(_wkGone).forEach(function(k){ if(_gN-_wkGone[k]>120000) delete _wkGone[k]; });
+    var workers=(wk.data||[]).filter(function(r){ return !_wkGone['w:'+String(r.local_id)]; }).map(wkrFromDb);
     var byW={}; workers.forEach(function(w){ byW[String(w.id)]=w; });
     (lg.data||[]).forEach(function(r){ var w=byW[r.worker_local_id]; if(w){ (w.ledger=w.ledger||[]).push({date:r.entry_date||'',kind:r.kind||'',amt:Number(r.amt)||0,note:r.note||''}); } });
     (lv.data||[]).forEach(function(r){ var w=byW[r.worker_local_id]; if(w){ (w.leaveLog=w.leaveLog||[]).push({type:r.leave_type||'',days:Number(r.days)||0,date:r.log_date||''}); } });
     (dc.data||[]).forEach(function(r){ var w=byW[r.worker_local_id]; if(w){ (w.docs=w.docs||[]).push({id:r.doc_id||('d'+r.id),name:r.name||'',type:r.doc_type||'',mime:r.mime||'',size:Number(r.size)||0,date:r.added_date||'',url:r.url||''}); } });
-    var payRuns=(pr.data||[]).map(payRunFromDb);
+    var payRuns=(pr.data||[]).filter(function(r){ return !_wkGone['run:'+String(r.local_id)]; }).map(payRunFromDb);
     var byRun={}; (pa.data||[]).forEach(function(r){ (byRun[r.run_local_id]=byRun[r.run_local_id]||[]).push({wid:r.worker_local_id,advRepay:Number(r.adv_repaid)||0,savings:Number(r.savings_in)||0}); });
     payRuns.forEach(function(r){ if(byRun[r.id]) r.applied=byRun[r.id]; });
-    return { workers:workers, settingsRow:(st.data&&st.data[0])||null, payroll:wkPayrollToMaps(pe.data||[]), payRuns:payRuns };
+    var _pm=wkPayrollToMaps(pe.data||[]), _sr=(st.data&&st.data[0])||null;
+    /* -469a: overtime and Christmas / New Year hours come back from worker_settings.contract_extra.xh */
+    try{ var _cx2=_sr&&_sr.contract_extra; _cx2=(typeof _cx2==='string')?JSON.parse(_cx2):_cx2;
+      if(_cx2 && _cx2.xh && typeof _cx2.xh==='object') Object.keys(_cx2.xh).forEach(function(L){ var m=_cx2.xh[L]||{}; Object.keys(m).forEach(function(wid){ var h=m[wid]||{};
+        var e=(_pm.extra[L]=_pm.extra[L]||{})[wid]=(_pm.extra[L][wid]||{}); if(h.ot) e.ot=Number(h.ot); if(h.xm) e.xm=Number(h.xm); }); }); }catch(e){}
+    return { workers:workers, settingsRow:_sr, payroll:_pm, payRuns:payRuns };
   };
 
   var _wkSnap=null;
@@ -3470,17 +3484,23 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     },
     async removePayRun(localId){
       const fid=farm.active(); if(!fid||localId==null) return;
+      _wkGone['run:'+String(localId)]=Date.now();   /* -469a: a load read before this delete lands must not put the run back */
       { const e=(await client().from('pay_run_applied').delete().eq('farm_id',fid).eq('run_local_id',String(localId))).error; if(e) throw e; }
       { const e=(await client().from('pay_runs').delete().eq('farm_id',fid).eq('local_id',String(localId))).error; if(e) throw e; }
+      try{ _srvForgetRows('pay_runs','local_id',[String(localId)]); }catch(e){}
       _wkSnap=null; return true;
     },
     async removeWorker(localId){
       const fid=farm.active(); if(!fid||localId==null) return;
       const wl=String(localId);
+      _wkGone['w:'+wl]=Date.now();   /* -469a: as removePayRun */
       { const e=(await client().from('worker_ledger').delete().eq('farm_id',fid).eq('worker_local_id',wl)).error; if(e) throw e; }
       { const e=(await client().from('worker_leave_log').delete().eq('farm_id',fid).eq('worker_local_id',wl)).error; if(e) throw e; }
       { const e=(await client().from('worker_docs').delete().eq('farm_id',fid).eq('worker_local_id',wl)).error; if(e) throw e; }
+      { const e=(await client().from('payroll_entries').delete().eq('farm_id',fid).eq('worker_local_id',wl)).error; if(e) throw e; }   /* -469a: their monthly pay lines go too (live check 3 Dec: one was left behind) */
+      try{ _srvForgetRows('payroll_entries','worker_local_id',[wl]); }catch(e){}
       { const e=(await client().from('workers').delete().eq('farm_id',fid).eq('local_id',wl)).error; if(e) throw e; }
+      try{ _srvForgetRows('workers','local_id',[wl]); }catch(e){}
       _wkSnap=null; return true;
     }
   };
