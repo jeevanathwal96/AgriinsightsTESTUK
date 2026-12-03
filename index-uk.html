@@ -7,7 +7,7 @@
 
 <meta name="description" content="AgriInsights UK — making farm finances simple for UK farmers. Track costs, plan your season, stay ready for Making Tax Digital and keep your farm records straight."/>
 <meta name="theme-color" content="#1B4332"/>
-<meta name="ai-build" content="uk-2026-12-03-469a"/>
+<meta name="ai-build" content="uk-2026-12-03-470"/>
 <meta name="color-scheme" content="light"/>
 <meta property="og:title" content="AgriInsights — Making Farm Finances Simple"/>
 <meta property="og:description" content="The farm finance app built for UK farmers. Track every pound, plan your season, stay MTD-ready — all in one place."/>
@@ -276,7 +276,7 @@ label{font-size:13px;color:var(--t3);font-weight:500;display:block;margin-bottom
 #pg-cashflow .cf-answer{border-radius:var(--rl);padding:18px 22px;margin-bottom:14px;display:flex;align-items:center;gap:16px;border:1px solid;box-shadow:var(--sh)}
 #pg-cashflow .cf-answer.ok{background:var(--gb);border-color:var(--gp)}
 #pg-cashflow .cf-answer.warn{background:#FFF8E6;border-color:#FDE68A}
-#pg-cashflow .cf-answer.empty{background:#FAFAF7;border-color:var(--br)}
+#pg-cashflow .cf-answer.empty{background:#F3F4F6;border-color:#D1D5DB;border-style:dashed;box-shadow:none}
 #pg-cashflow .cf-answer.bad{background:#FDECEA;border-color:#F6C9C3}
 
 .cr-b{padding:16px 22px 20px}
@@ -9578,7 +9578,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
         <div class="form-step" id="ai-step2">2. Sale details</div>
         <div class="fg2">
           <div><label id="ai-desc-lbl">Description</label><input id="ai-desc" oninput="updateSaleSummary()"/><div id="ai-desc-hint" style="font-size:12px;color:var(--t3);margin-top:3px"></div></div>
-          <div><label>Date of Sale</label><input id="ai-date" type="date" oninput="updateSaleSummary()"/></div>
+          <div><label>Date of Sale</label><input id="ai-date" type="date" oninput="updateSaleSummary()" data-today/></div>
         </div>
         <div style="margin-bottom:12px"><label id="ai-cust-lbl">Customer / Buyer (optional)</label><input id="ai-cust" placeholder="Customer name"/></div>
         
@@ -9857,7 +9857,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
         </div>
         <div id="ae-sa-line"></div>
         <div class="form-step">2. Expense details</div>
-        <div class="fg2"><div><label>Description</label><input id="ae-desc" placeholder="e.g. Urea fertiliser (2 tonnes)" oninput="updateExpSummary()"/></div><div><label>Date Paid</label><input id="ae-date" type="date" oninput="updateExpSummary()"/></div></div>
+        <div class="fg2"><div><label>Description</label><input id="ae-desc" placeholder="e.g. Urea fertiliser (2 tonnes)" oninput="updateExpSummary()"/></div><div><label>Date Paid</label><input id="ae-date" type="date" oninput="updateExpSummary()" data-today/></div></div>
         <div style="margin-bottom:12px"><label>Supplier / Payee (optional)</label><input id="ae-supplier" placeholder="Supplier name"/></div>
         <div style="margin-bottom:12px"><label>For which enterprise? (optional) <span id="ae-ent-badge" style="display:none"></span></label><select id="ae-ent" onchange="ST._aeEntManual=true;_entBadgeSet('ae-ent-badge','none')"><option value="">Whole farm</option></select><div id="ae-ent-hint" style="font-size:12px;color:var(--t4);margin-top:4px">Leave on &ldquo;Whole farm&rdquo; for shared costs like diesel. <span style="color:var(--gm);cursor:pointer;font-weight:700" onclick="nav('livestock')">Other animals not listed? Add them in Livestock first.</span></div></div>
         <div class="fg3">
@@ -10690,7 +10690,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
         <div id="ast-subtype-note" style="font-size:12px;color:var(--t3);margin-top:5px"></div>
       </div>
       <div class="fg2" style="margin-bottom:10px">
-        <div><label>Purchase date</label><input id="ast-date" type="date" onchange="astCarRefresh()"/></div>
+        <div><label>Purchase date</label><input id="ast-date" type="date" onchange="astCarRefresh()" data-today/></div>
         <div><label>Purchase price (£)</label><input id="ast-price" type="number" placeholder="0" oninput="calcAssetDepr();try{astFillTxnPicker()}catch(e){}"/></div>
       </div>
       <div class="fg2 ast-1col" style="margin-bottom:10px" id="ast-depr-row">
@@ -10708,7 +10708,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
       
       <div id="ast-inuse-wrap" style="display:none;margin-bottom:10px">
         <label>When was it first used? <span style="font-weight:400;color:var(--t3);font-size:11px">— leave blank if it was in use straight away</span></label>
-        <input id="ast-inuse" type="date" onchange="astInUseChanged()"/>
+        <input id="ast-inuse" type="date" onchange="astInUseChanged()" data-today/>
         <div style="font-size:12px;color:var(--t4);margin-top:4px;line-height:1.45">The day the first grain went in &mdash; not the day the builders left.</div>
         
         <label style="margin-top:10px">When did you sign for the work? <span style="font-weight:400;color:var(--t3);font-size:11px">— we have used your first bill</span></label>
@@ -11245,7 +11245,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
       <button data-v="Seasonal" onclick="wkPickSeg(this)">Seasonal</button>
       <button data-v="Casual" onclick="wkPickSeg(this)">Casual</button>
     </div></div>
-  <div class="wk-f"><label>When did they start?</label><input type="date" id="awf-start" onchange="wkPrevReveal()"></div>
+  <div class="wk-f"><label>When did they start?</label><input type="date" id="awf-start" onchange="wkPrevReveal()" data-today></div>
   <div class="wk-switch"><div><div class="t">Lives on the farm?</div><div class="d">Turns on the farm-housing and accommodation-offset rules.</div></div><div class="wk-sw" id="awf-onfarm" onclick="wkTogSwitch(this)"></div></div>
   <div class="wk-f"><label>National Insurance number <span style="color:var(--t4);font-weight:600">&mdash; can add later</span></label><input type="text" id="awf-id" placeholder="e.g. QQ123456A"></div>
   <div class="wk-f"><label>Works on <span style="color:var(--t4);font-weight:600">&mdash; sends their pay to a crop/herd in Profit</span></label><select id="awf-activity" style="width:100%;padding:11px 12px;font-size:14px;border:1.5px solid var(--br2);border-radius:10px;font-family:inherit;background:#fff;font-weight:600"></select></div>
@@ -11530,7 +11530,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
         </div>
       </div>
       <div class="fg2" style="margin-bottom:10px">
-        <div><label id="add-ls-date-lbl" for="add-ls-date">Date</label><input id="add-ls-date" type="date"/></div>
+        <div><label id="add-ls-date-lbl" for="add-ls-date">Date</label><input id="add-ls-date" type="date" data-today/></div>
         <div><label id="add-ls-buy-lbl" for="add-ls-buy">Price per head (£)</label>
           <input id="add-ls-buy" type="number" placeholder="0" oninput="calcAddLS()"/>
         </div>
@@ -13028,7 +13028,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
             </div>
             <div class="qc-field">
               <label>Date</label>
-              <input id="qc-date" type="date" style="width:100%;padding:10px;border:1.5px solid var(--br);border-radius:var(--rs);font-size:13px;color:var(--t1);background:#fff"/>
+              <input id="qc-date" type="date" style="width:100%;padding:10px;border:1.5px solid var(--br);border-radius:var(--rs);font-size:13px;color:var(--t1);background:#fff" data-today/>
             </div>
           </div>
 
@@ -13060,7 +13060,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
 </div>
 </div>
-<script src="js/app-2-07a6fc663c.js"></script>
+<script src="js/app-2-6828c1cd17.js"></script>
 
 
 <div class="imp-bg" id="imp-hub-bg">
@@ -13616,9 +13616,9 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 </style>
 <div class="kdt-modal" id="kpi-modal" onclick="if(event.target===this)kpiClose()"><div class="kdt-card" id="kpi-card"></div></div>
 <div id="kpi-trail"></div>
-<script id="kpi-detail-js" src="js/app-3-116b62bac3.js"></script>
+<script id="kpi-detail-js" src="js/app-3-5eb6d5b353.js"></script>
 
-<script id="bg-grid-js" src="js/app-4-d06f138a32.js"></script>
+<script id="bg-grid-js" src="js/app-4-02769f3bc6.js"></script>
 
 <div class="simple-mode-badge" id="simple-badge">Simple View ON</div>
 <style id="ux429">
@@ -13912,7 +13912,7 @@ img.ux-em:not([src]){visibility:hidden}
 }
 </style>
 <script id="v432-emoji" src="js/app-6-3fe24bc6bc.js"></script>
-<script id="ob433" src="js/app-7-26a665b9ad.js"></script>
+<script id="ob433" src="js/app-7-2a37b211d7.js"></script>
 </body>
 </html>
 
