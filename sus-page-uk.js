@@ -355,6 +355,10 @@
     var gbGoats = inp.nation === 'N' ? 0 : goatHead(inp);
     var sheep = (inp.sheepKeeper || gbGoats > 0) && niSheep ? E.sheepReturnPrefill(inp.nation, inp.today, man.records, savedInv, L) : null;
     if (sheep && !savedInv) { var R0 = E.sheepReturn(inp.nation, inp.today, L); if (R0 && R0.year !== inp.year) { var sv2 = inp.inv.filter(function (x) { return +x.year === +R0.year; })[0]; if (sv2) { savedInv = { year: sv2.year, ewes: sv2.ewes, rams: sv2.rams, other: sv2.other, goats: sv2.goats, counted_on: sv2.countedOn, filed_on: sv2.filedOn, filed_via: sv2.filedVia }; sheep = E.sheepReturnPrefill(inp.nation, inp.today, man.records, savedInv, L); } } }
+    /* -472 (D4a): the sample farm sends its inventory return on time, as the rest of the app already says (ukInvDemoSent: the
+       bell, the fix-it list, Livestock). With Sustainability on for the sample, its job read "20 days over" in January. */
+    var demoFiled = function (x) { if (x && !x.filed && x.dates && typeof W.ukInvDemoSent === 'function' && W.ukInvDemoSent(x.dates)) { var f = new Date(x.dates.countFrom + 'T12:00:00'); f.setDate(f.getDate() + 14); var fi = f.toISOString().slice(0, 10); x.filed = true; x.filed_on = fi < x.dates.dueBy ? fi : x.dates.dueBy; x.filed_via = 'online'; } return x; };
+    demoFiled(sheep);
     if (sheep) { sheep.estimate.goats = gbGoats; if (sheep.counted) sheep.counted.goats = savedInv && savedInv.goats != null ? Math.max(0, Number(savedInv.goats) || 0) : gbGoats; sheep.goats = gbGoats > 0 || !!(sheep.counted && sheep.counted.goats); }
     var need = setupNeeds(inp, man);
     /* -438-sus5r (register option C): the register checks Livestock on the file's date; the figures above stay on Livestock.
@@ -367,7 +371,7 @@
       base: { perHa: man.perHa, over: man.over, storeStatus: inp.stores.length ? store.status : null } }) : null; } catch (er) { console.warn('register check', er); reg = null; }
     /* -439-sus6 (L15): NI goats have their own inventory, due 5 January */
     var goats = null; if (inp.nation === 'N' && (inp.herds.some(function (h) { return E.herdKind(h.type) === 'goats'; }) || inp.counts.some(function (x) { return x.species === 'goat' && x.ownership !== 'notours'; }))) {
-      var GR = E.sheepReturn('N', inp.today, L, 'goats'); goats = GR ? { dates: GR, filed: false } : null; }   /* marked done on the job itself (sus_tasks) */
+      var GR = E.sheepReturn('N', inp.today, L, 'goats'); goats = GR ? demoFiled({ dates: GR, filed: false }) : null; }   /* marked done on the job itself (sus_tasks) */
     var jobs = E.legalJobs({ nation: inp.nation, today: inp.today, year: inp.year, manure: man, nvz: inp.nvz, store: inp.stores.length ? store : null, sheep: sheep, goats: goats, setup: need,
                              asks: (man.asks || []).concat(inp.rentedInAsk ? [{ what: 'rentedIn' }] : [], areaAsk(inp)), exceptions: man.exceptions, states: inp.taskStates, fmt: D, register: reg ? reg.jobs : [], scotZone: inp.n && inp.n.zone }, L);
     /* Phase 2: nitrogen and soil, and its jobs beside the livestock ones (one list) */
@@ -1316,6 +1320,7 @@
     ['pg-sustain', 'ls-view-manure', 'crop-view-comply'].forEach(function (id) { var el = document.getElementById(id); if (el) { el.addEventListener('click', onClick); el.addEventListener('change', onChange); } });
     navSync();
   }
+  W.susNavSync = navSync;   /* -472 (D4a): the menu follows the sample farm starting (and a sign-in leaving it) */
   function render() { wire(); renderSustain(); }
   function lsRender() { wire(); susLsRender(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else setTimeout(wire, 0);
@@ -1589,6 +1594,7 @@
     var ids = [].map.call(document.querySelectorAll('.ci-land-cb:checked'), function (c) { return c.value; });
     var ed = document.getElementById('ci-n-app'); lateShow('ci-n-late', app === 'bought' || (ed && ed.disabled) ? '' : date);   /* -445: a new spreading only; a correction keeps its first record */
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !type || app === 'bought') { el.textContent = ''; if (wb) wb.hidden = true; return; }
+    if (type !== 'org' && num(v('ci-n-pct')) === 0) { el.textContent = ''; if (wb) wb.hidden = true; return; }   /* -472: no nitrogen in it (a P and K compound): the NVZ closed period is for nitrogen fertiliser */
     var c = compute(), E = EN(), L = LAW(); if (!c || !L || !c.nation) { el.textContent = ''; return; }
     var org = type === 'org', ok = v('ci-n-ok'), cat = org ? (/fym/.test(ok) ? 'fym' : 'high_ran') : 'manufactured', hit = null, unk = null, why0 = null, rs = null, per = [];
     (ids.length ? ids : [null]).forEach(function (id) { var L0 = id != null ? landOf(id) : null, key = L0 ? E.cropKey(L0.crop, L0.planted) : null;
@@ -1654,6 +1660,7 @@
       return { store: { id: uid('fs'), product: String(product || 'Fertiliser').slice(0, 120), key: pr ? pr.id.replace('fert.product.', '') : null, nPct: pct, p2o5Pct: nut.p2o5Pct, k2oPct: nut.k2oPct, nForm: nut.nForm, qty: q, qtyUnit: unit === 'm3' ? 't' : unit, on: date, supplier: '', _new: true } };
     }
     var c = compute(), E = EN(), L = LAW(); if (!c || !c.nation || !L) return { nut: nut };
+    if (!org && pct === 0) return { nut: nut };   /* -472: 0% N is not nitrogen fertiliser, so no closed-period check */
     var cat = org ? (/fym/.test(ok) ? 'fym' : 'high_ran') : 'manufactured', worst = null, msgs = [], out0 = {};
     landIds.forEach(function (id) {
       var L0 = landOf(id), key = L0 ? E.cropKey(L0.crop, L0.planted) : null;

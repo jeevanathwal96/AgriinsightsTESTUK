@@ -1668,6 +1668,10 @@
     var push = function (src, l, r, x) {
       var key = l ? cropKey(l.crop, l.planted) : null;
       var cp = closedPeriodHit({ nation: k, nvz: inp.nvz, land: (l && (l.landType === 'grass' || key === 'grass')) ? 'grass' : 'arable', soil: inp.soil, product: r.category, date: x.date, crop: key, cropName: l ? l.crop : null, organicKind: x.organic_kind || null, sownOn: l ? l.planted : null, north: inp.north, reason: x.closed_reason }, law);
+      /* -472: a manufactured product with no nitrogen in it (0% N: a P and K compound, lime) is not nitrogen fertiliser, so the
+         NVZ closed period does not apply (Nitrate Pollution Prevention Regulations 2015: manufactured NITROGEN fertiliser). It was
+         listed as "spread in the closed period, by law" for an autumn 0:20:30. */
+      if (cp.hit && !r.organic && num(x.n_pct) === 0) cp = { hit: false };
       var rsn = cp.hit && cp.reasons ? (cp.reasons.filter(function (q) { return q.id === x.closed_reason; })[0] || null) : null;
       rows.push({ src: src, id: x.id, date: x.date, field: l ? l.id : x.field, fieldName: l ? (l.name || '') : (x.fieldName || ''), crop: l ? (l.crop || '') : (x.crop || ''), cropKey: key,
                   area: num(x.area_ha) || (l ? num(l.area) : null), product: x.product || '', type: r.organic ? 'Organic manure' : 'Manufactured', nPct: num(x.n_pct), qty: num(x.qty), unit: x.qty_unit || '',
