@@ -3677,6 +3677,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
        computer, a cleared cache or the phone had none, and every movement form and pack went out without it.
        Farm-level, never queried: prefs, no SQL. */
     if(typeof prefs.cph==='string' && prefs.cph.trim()) p.cphNumber = prefs.cph.trim().slice(0, 20);
+    /* -473 (S1): the water licence year's first day ('MM-DD'). Farm-level, never queried: prefs, no SQL. */
+    if(prefs.water && typeof prefs.water==='object' && /^\d{2}-\d{2}$/.test(String(prefs.water.yearStart||''))) p.waterYearStart = prefs.water.yearStart;
     return p;
   }
   function _profPrefsNext(prev, st){
@@ -3692,6 +3694,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     /* -448: the CPH. A blank never overwrites the server's (as farm_ha, -434 R9): a new device starts blank and
        must not wipe the holding's number. A CPH kept only in a browser before -448 goes up on its first save. */
     if(st && typeof st.cphNumber==='string' && st.cphNumber.trim()){ next.cph = st.cphNumber.trim().slice(0, 20); has=true; }
+    if(st && typeof st.waterYearStart==='string' && /^\d{2}-\d{2}$/.test(st.waterYearStart)){ next.water = { yearStart: st.waterYearStart }; has=true; }   /* -473 (S1) */
     return has ? next : null;
   }
 
@@ -4324,7 +4327,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
            whether the ewes come in to lamb, and the Red Tractor answer given in Crops */
         nvzAsk: _in(s.nvzAsk, ['unsure']), beefKind: _kinds(s.beefKind), storeCrust: _crusts(s.storeCrust), ewesIn: _in(s.ewesIn, ['yes','no']), soilAns: _in(s.soilAns, ['sandy','other']),
         /* -446 (web test P0-2): what else drains into the slurry store, the farmer's own figures */
-        washAsk: _in(s.washAsk, ['yes','no']), washM3Wk: _wnum(s.washM3Wk, 10000), yardM2: _wnum(s.yardM2, 1000000), lambsPerEwe: _wnum(s.lambsPerEwe, 4), rentedIn: _in(s.rentedIn, ['yes','no']), nvzSeen: (s.nvzSeen && /^[EWSN]$/.test(s.nvzSeen.n) && typeof s.nvzSeen.v === 'boolean') ? { n: s.nvzSeen.n, v: s.nvzSeen.v } : null } } : {}); }
+        washAsk: _in(s.washAsk, ['yes','no']), washM3Wk: _wnum(s.washM3Wk, 10000), yardM2: _wnum(s.yardM2, 1000000), lambsPerEwe: _wnum(s.lambsPerEwe, 4), rentedIn: _in(s.rentedIn, ['yes','no']), notCountHa: _wnum(s.notCountHa, 1000000), nvzSeen: (s.nvzSeen && /^[EWSN]$/.test(s.nvzSeen.n) && typeof s.nvzSeen.v === 'boolean') ? { n: s.nvzSeen.n, v: s.nvzSeen.v } : null } } : {}); }
   function _wnum(v, hi){ if (v === '' || v == null) return null; var x = Number(v); return isFinite(x) && x >= 0 && x <= hi ? x : null; }
   function _kinds(o){ var r = {}; if (o && typeof o === 'object') Object.keys(o).slice(0, 200).forEach(function(k){ var v = _in(o[k], ['suckler','store_cattle']); if (v) r[String(k).slice(0, 40)] = v; }); return Object.keys(r).length ? r : null; }
   function _crusts(o){ var r = {}; if (o && typeof o === 'object') Object.keys(o).slice(0, 200).forEach(function(k){ var v = _in(o[k], ['crust','none']); if (v) r[String(k).slice(0, 60)] = v; }); return Object.keys(r).length ? r : null; }
@@ -4336,7 +4339,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       assumeAnMfg: r.farm_facts ? r.farm_facts.assumeAnMfg === true : undefined, wfpSoil: r.farm_facts ? (r.farm_facts.wfpSoil || null) : undefined,
       nvzAsk: r.farm_facts ? (r.farm_facts.nvzAsk || null) : undefined, beefKind: r.farm_facts ? (r.farm_facts.beefKind || {}) : undefined,
       storeCrust: r.farm_facts ? (r.farm_facts.storeCrust || {}) : undefined, ewesIn: r.farm_facts ? (r.farm_facts.ewesIn || null) : undefined, soilAns: r.farm_facts ? (r.farm_facts.soilAns || null) : undefined,
-      washAsk: r.farm_facts ? (r.farm_facts.washAsk || null) : undefined, washM3Wk: r.farm_facts ? (r.farm_facts.washM3Wk != null ? Number(r.farm_facts.washM3Wk) : null) : undefined, yardM2: r.farm_facts ? (r.farm_facts.yardM2 != null ? Number(r.farm_facts.yardM2) : null) : undefined, lambsPerEwe: r.farm_facts ? (r.farm_facts.lambsPerEwe != null ? Number(r.farm_facts.lambsPerEwe) : null) : undefined, rentedIn: r.farm_facts ? (r.farm_facts.rentedIn || null) : undefined, nvzSeen: r.farm_facts ? (r.farm_facts.nvzSeen || null) : undefined }; }   /* -446 */   /* no asks column yet: this device keeps its own */
+      washAsk: r.farm_facts ? (r.farm_facts.washAsk || null) : undefined, washM3Wk: r.farm_facts ? (r.farm_facts.washM3Wk != null ? Number(r.farm_facts.washM3Wk) : null) : undefined, yardM2: r.farm_facts ? (r.farm_facts.yardM2 != null ? Number(r.farm_facts.yardM2) : null) : undefined, lambsPerEwe: r.farm_facts ? (r.farm_facts.lambsPerEwe != null ? Number(r.farm_facts.lambsPerEwe) : null) : undefined, rentedIn: r.farm_facts ? (r.farm_facts.rentedIn || null) : undefined, notCountHa: r.farm_facts ? (r.farm_facts.notCountHa != null ? Number(r.farm_facts.notCountHa) : null) : undefined, nvzSeen: r.farm_facts ? (r.farm_facts.nvzSeen || null) : undefined }; }   /* -446 */   /* no asks column yet: this device keeps its own */
   /* what this device last sent (or loaded) per table and row, and which rows it knows the server holds */
   var _susSent = Object.create(null), _susKnown = Object.create(null), _susSid = Object.create(null);
   function _susSids(t){ return (_susSid[t] = _susSid[t] || Object.create(null)); }   /* -442-sus7: local_id -> the server's uuid */

@@ -169,7 +169,7 @@
     if (data.settings && typeof data.settings === 'object') { var keep = s.settings || {}; s.settings = Object.assign({}, data.settings); if (keep._local) s.settings._local = keep._local;
       if (s.settings.asks === undefined) { if (keep.asks) s.settings.asks = keep.asks; else delete s.settings.asks; }   /* Phase 5: no asks column on the server yet: keep this device's answers */
       /* -439-sus6: the farm facts column (sus_settings.farm_facts, uk-sus6) may not be there yet: keep this device's answers */
-      ['lambingMonth', 'assumeEmptied', 'weeksFrom', 'assumeAnMfg', 'wfpSoil', 'washAsk', 'washM3Wk', 'yardM2', 'lambsPerEwe', 'rentedIn', 'nvzSeen'].forEach(function (k) { if (s.settings[k] === undefined && keep[k] !== undefined) s.settings[k] = keep[k]; }); }
+      ['lambingMonth', 'assumeEmptied', 'weeksFrom', 'assumeAnMfg', 'wfpSoil', 'washAsk', 'washM3Wk', 'yardM2', 'lambsPerEwe', 'rentedIn', 'notCountHa', 'nvzSeen'].forEach(function (k) { if (s.settings[k] === undefined && keep[k] !== undefined) s.settings[k] = keep[k]; }); }
     Object.keys(data.tables || {}).forEach(function (k) {
       var srv = data.tables[k]; if (!Array.isArray(srv) || !Array.isArray(s[k])) return;
       var gone = {}; (s.gone[k] || []).forEach(function (id) { gone[String(id)] = 1; });
@@ -192,6 +192,19 @@
     var own = num(W.ST && W.ST.farmHa) || 0, st = set(), rent = (st.rentedAsk === 'yes' ? (num(st.rentedHa) || 0) : 0);
     var t = !rent ? own : st.rentedIn === 'no' ? own + rent : Math.max(own, rent); return t > 0 ? t : null;
   }
+  /* -473 (S4, audit P1-1): the 170 kg limit is over the holding less "surface waters, any hardstanding, buildings, roads or any
+     woodland" not grazed (GOV.UK, Nitrate vulnerable zones: rules for farmers and land managers). The farmer says how much that is;
+     until then the whole area is used and the page says the figure includes it. */
+  function notCountHa() { var v = num(set().notCountHa); return v != null && v >= 0 ? v : null; }
+  function limitHa() { var g = holdingHa(); if (!g) return null; var x = notCountHa(); return x != null && x < g ? g - x : g; }
+  W.susLimitHa = limitHa;
+  /* -473 (F2): the holding in words, following the answers (rented inside or on top; the land left out) */
+  function areaLine() {
+    var st = set(), own = num(W.ST && W.ST.farmHa) || 0, rent = st.rentedAsk === 'yes' ? (num(st.rentedHa) || 0) : 0, g = holdingHa(), nc = notCountHa(), L = limitHa();
+    if (!g) return 'not known';
+    var base = !rent ? N(g, 1) + ' ha, the farm' : st.rentedIn === 'no' ? N(g, 1) + ' ha, the ' + N(own, 1) + ' ha farm plus ' + N(rent, 1) + ' ha rented' : N(g, 1) + ' ha, the farm with the ' + N(rent, 1) + ' ha rented inside it';
+    return base + (nc != null && nc > 0 && nc < g ? '; ' + N(L, 1) + ' ha for the manure limit, leaving out ' + N(nc, 1) + ' ha of buildings, yards, roads, water and woodland' : nc == null ? '; buildings, yards, roads, water and woodland not taken off yet' : '');
+  }
   /* -447 (web test P1-6): the fields in Crops and Livestock add up to more than the farm the limits are worked over - one of the two is
      wrong, and the per-hectare figures disagree (Nitrogen per field area, the 170 kg limit per farm). Said once, as a setup job. */
   function areaAsk(inp) {
@@ -199,6 +212,14 @@
     var hold = num(inp.holdingHa); return hold > 0 && ha > hold * 1.05 + 0.5 ? [{ what: 'areaCheck', fieldsHa: Math.round(ha * 10) / 10, holdingHa: Math.round(hold * 10) / 10 }] : [];
   }
   var _nvzSeenT = null; function nvzSeenSave() { if (_nvzSeenT) return; _nvzSeenT = setTimeout(function () { _nvzSeenT = null; try { var s0 = S(); if (s0 && W.AI && W.AI.sus && W.AI.farm && W.AI.farm.active()) W.AI.sus.saveAll(s0).catch(function () {}); if (typeof W.saveState === 'function') W.saveState(); } catch (er) {} }, 0); }
+  /* -473 (S6, audit P2-6): the herd's own milk record (Livestock, litres a cow a year, typed by the farmer) picks the legal
+     dairy row when the setup question is not answered. Bands as SI 2015/668 Sch 1 (and Wales/Scotland): up to 6,000 L, 6,000 to 9,000 L, over 9,000 L. */
+  function herdMilk() {
+    try { var hs = ((W.ST_LS && W.ST_LS.herd) || []).filter(function (h) { return h && !h.removed && !h.planned && /dairy/i.test(String(h.type || '')) && !/goat|sheep/i.test(String(h.type || '')) && h.pProdPerHead != null && h.pProdPerHead !== '' && Number(h.pProdPerHead) > 0; });
+      if (!hs.length) return null; var n = 0, l = 0; hs.forEach(function (h) { var q = Number(h.qty) || 1; n += q; l += q * Number(h.pProdPerHead); }); var L = l / n;
+      return { litres: Math.round(L), band: L <= 6000 ? 'lt6000' : L <= 9000 ? '6000_9000' : 'gt9000' }; } catch (er) { return null; } }
+  W.susHerdMilk = herdMilk;
+  function dairyBand() { var st = set(); if (st.dairyYield) return st.dairyYield; var m = herdMilk(); return m ? m.band : null; }
   function rentedInAsk() { var st = set(); return st.rentedAsk === 'yes' && num(st.rentedHa) > 0 && st.rentedIn !== 'yes' && st.rentedIn !== 'no'; }
   /* Livestock herds of other species are records too. Until the farmer adds batches (pigs, poultry) or a count (goats, deer,
      horses, camelids) in Livestock -> Manure, the herd's head count stands for the whole year, tagged as an estimate. */
@@ -272,9 +293,9 @@
       spans: (S() ? S().spans : []).map(function (x) { return { kind: x.kind, species: x.species, role: x.role, n: x.n, from: x.from, to: x.to, occupier: x.occupier }; }),
       batches: batchesIn(), counts: countsIn(),
       manureMoves: (S() ? S().manureMoves : []).map(function (m) { return { kind: m.kind, qty: m.qty, unit: m.unit, manure: m.manure, kg_n: m.kgN, moved_on: m.on }; }),
-      opts: { size: st.sucklerSize || null, eweSize: st.eweSize || null, yieldBand: st.dairyYield || null, lambingMonth: st.lambingMonth || null, ewesIn: st.ewesIn || null, lambsPerEwe: st.lambsPerEwe != null ? st.lambsPerEwe : null },
+      opts: { size: st.sucklerSize || null, eweSize: st.eweSize || null, yieldBand: dairyBand(), yieldFromHerd: !st.dairyYield && herdMilk() ? herdMilk().litres : null, lambingMonth: st.lambingMonth || null, ewesIn: st.ewesIn || null, lambsPerEwe: st.lambsPerEwe != null ? st.lambsPerEwe : null },
       assumeEmptied: st.assumeEmptied === true, weeksFrom: st.weeksFrom || null, wash: { ask: st.washAsk === 'yes' || st.washAsk === 'no' ? st.washAsk : null, m3Wk: st.washAsk === 'yes' ? num(st.washM3Wk) : null, yardM2: st.washAsk === 'yes' ? num(st.yardM2) : null },   /* -446 (P0-2) */ assume: { anMfg: st.assumeAnMfg === true }, wfpSoil: st.wfpSoil || null,
-      holdingHa: holdingHa(), rentedInAsk: rentedInAsk(), housing: housing(), pigFeed: st.pigFeed || null,
+      holdingHa: limitHa(), grossHa: holdingHa(), notCountHa: notCountHa(), rentedInAsk: rentedInAsk(), housing: housing(), pigFeed: st.pigFeed || null,
       stores: (S() ? S().stores : []).map(function (x) { return { local_id: x.id, kind: x.kind, capacity_m3: x.capacityM3, covered: x.covered, built_or_changed: x.builtOrChanged, open_area_m2: x.openAreaM2, removed: x.removed }; }),
       readings: (S() ? S().readings : []).map(function (r) { return { store_local_id: r.store, read_on: r.on, fill_frac: r.frac }; }),
       rainNormal: (typeof W.rnNormalMonthly === 'function') ? W.rnNormalMonthly() : null,
@@ -313,7 +334,7 @@
     var cattle = inp.herds.some(function (h) { var k = EN().herdKind(h.type); return k === 'suckler' || k === 'dairy' || k === 'dairy_young' || k === 'store_cattle'; });
     var gb = ((W.ST_LS && W.ST_LS.herd) || []).filter(function (h) { return h && !h.removed && !h.planned && (Number(h.qty) || 0) > 0 && genericBeef(h) && !(st.beefKind || {})[h.id]; });
     return { rented: st.rentedAsk || null, beefKind: gb.length ? gb.map(function (h) { return h.name || h.type; }) : null,
-      sizes: { suckler: n !== 'N' && !st.sucklerSize && has(/^suckler_/), ewe: n !== 'N' && !st.eweSize && has(/^ewe_/), dairy: n !== 'N' && !st.dairyYield && has(/^dairy_(lt|60|gt)/) },
+      sizes: { suckler: n !== 'N' && !st.sucklerSize && has(/^suckler_/), ewe: n !== 'N' && !st.eweSize && has(/^ewe_/), dairy: n !== 'N' && !dairyBand() && has(/^dairy_(lt|60|gt)/) },
       housing: cattle && !(st.housing && (st.housing.sucklers || st.housing.dairy || st.housing.followers)), away: st.awayAsk === 'unsure' ? 'unsure' : st.awayAsk === 'yes' && !inp.spans.length ? 'add' : null,   /* -440 (UX-30) */
       lambing: inp.herds.some(function (h) { var k = EN().herdKind(h.type); return k === 'ewes'; }) && !st.lambingMonth,
       system: cattle && !['sucklers', 'dairy', 'followers'].some(function (g) { return st.housing && st.housing[g] && st.housing[g].system; }),
@@ -338,6 +359,7 @@
     if (_cache.key === key && _cache.val) return _cache.val;
     var man = E.yearManure(inp, L, F);
     if (!man.refused && inp.rentedInAsk) man.estimates = (man.estimates || []).concat(['the rented land counted as inside the farm size until you say (the smaller area, the cautious side)']);   /* -447 (P1-5) */
+    if (!man.refused && inp.notCountHa == null && inp.grossHa) man.estimates = (man.estimates || []).concat(['the area includes any buildings, yards, roads, water and ungrazed woodland until you say how much that is (Farm profile)']);   /* -473 (S4) */
     if (man.refused) return { refused: man.refused };
     /* -439-sus6 (S18): only the open surface the farmer gave; no 1 m² per 2.1 m³ rule */
     var area = 0; inp.stores.forEach(function (s) { if (!s.removed && (s.kind === 'lagoon' || s.kind === 'tank') && s.covered !== true && num(s.open_area_m2) > 0) area += num(s.open_area_m2); });
@@ -379,7 +401,7 @@
     jobs = jobs.concat(E.nitrogenJobs({ nation: inp.nation, today: inp.today, year: inp.year, records: nn.rec, soil: nn.has && !(inp.nation === 'S' && set().wfpSoil === 'no') ? nn.soil : null,   /* -439-sus6 (L20): Scotland asks whether soil analysis is one of the WFP items */ urea: nn.urea, states: inp.taskStates, fmt: D }, L))
                .sort(function (a, b) { return (a.kind === 'law' ? 0 : 1) - (b.kind === 'law' ? 0 : 1) || ((a.dueIn == null ? 9999 : a.dueIn) - (b.dueIn == null ? 9999 : b.dueIn)); });
     var val = { nation: inp.nation, year: inp.year, today: inp.today, manure: man, inflow: flow, store: store, sheep: sheep, goats: goats, jobs: jobs, need: need, nvz: inp.nvz, n: nn, reg: reg, stock: stockInfo(inp),
-                holdingHa: inp.holdingHa, inputs: inp, hash: key, law_set: inp.law, factor_set: inp.fac };
+                holdingHa: inp.holdingHa, grossHa: inp.grossHa, notCountHa: inp.notCountHa, inputs: inp, hash: key, law_set: inp.law, factor_set: inp.fac };
     /* Phase 4: farm health (footprint, energy, water, nature, targets), from the same inputs, in the same object */
     try { val.h = (typeof W.susHealthCompute === 'function') ? W.susHealthCompute(val) : null; } catch (er) { console.warn('sustainability health', er); val.h = null; }
     _cache = { key: key, val: val };
@@ -466,23 +488,35 @@
     var txt = (sheepAny ? pl(f.ewes, 'ewe') + ', ' + pl(f.rams, 'ram') + ', ' + N(f.other) + ' other sheep' : '') + (sh.goats ? (sheepAny ? ', ' : '') + pl(f.goats || 0, 'goat') : '');
     var st = sh.filed ? ['g', 'Filed ' + D(sh.filed_on)] : R.state === 'overdue' ? (R.stillAccepted ? ['a', 'Late: still taken until ' + D(R.acceptedUntil)] : ['r', 'Overdue']) : sh.counted ? ['g', 'Counted'] : ['n', 'Estimate'];   /* -447 (audit P2): Scotland takes late returns until 30 January */
     var cnt = R.countFrom === R.countTo ? 'Count on ' + D(R.countFrom) : 'Count between ' + D(R.countFrom) + ' and ' + D(R.countTo);
+    var sh0 = (f.ewes || 0) + (f.rams || 0) + (f.other || 0); if (_compact) txt = (sheepAny ? pl(sh0, 'sheep', 'sheep') : '') + (sh.goats ? (sheepAny ? ', ' : '') + pl(f.goats || 0, 'goat') : '');   /* -473 (S2): one line on the card; the classes are in Livestock */
+    if (_compact && sh.counted && !sh.filed && R.state !== 'overdue') st = ['g', 'Counted ' + D(sh.counted.counted_on || '')];
     return { big: txt, st: st, line: cnt + '. Return by ' + D(R.dueBy) + ' through ' + R.route + '. We don’t send it for you.' };
   }
+  /* -473 (S5, X13): after a colon the sentence carries on in lower case ("16 of 170 kg N per ha: within the limit"); NVZ, CPH and the like stay */
+  function lc(x) { x = String(x || ''); return /^[A-Z][a-z]/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x; }
+  function metaList(head, list) { list = (list || []).filter(function (x, i, l) { return x && l.indexOf(x) === i; }); return list.length ? '<p class="meta">' + e(head) + ':</p><ul class="meta">' + list.map(function (x) { x = String(x); return '<li>' + e(x.charAt(0).toUpperCase() + x.slice(1)) + (/[.)]$/.test(x) ? '' : '.') + '</li>'; }).join('') + '</ul>' : ''; }
   function stPill(st) { return '<span class="sus-st ' + st[0] + '">' + e(st[1]) + '</span>'; }
-  function estTags(list) { return (list || []).length ? '<p class="sus-est"><span class="sus-tag">Estimate</span> ' + e(list.join('; ')) + '.</p>' : ''; }
+  /* -473 (S5, X13): the estimates as a short list, one per line, each a whole sentence (it was one long semicolon chain) */
+  function estTags(list) { list = (list || []).filter(function (x, i, l) { return x && l.indexOf(x) === i; }); if (!list.length) return '';
+    return '<div class="sus-est"><span class="sus-tag">' + (list.length === 1 ? 'Estimate' : 'Estimates') + '</span><ul class="sus-ul">' + list.map(function (x) { x = String(x); return '<li>' + e(x.charAt(0).toUpperCase() + x.slice(1)) + (/[.)]$/.test(x) ? '' : '.') + '</li>'; }).join('') + '</ul></div>'; }
 
   /* ── the Sustainability page (read-only summary) ── */
   function setupDone() { var st = set().setup || {}; return !!st.finishedAt; }
   function renderSustain() {
     var el = document.getElementById('sus-body'); if (!el) return;
+    /* -473 (S7, owner pick a): the "Pilot" label stays for signed-in pilot farms, never on the sample farm */
+    var plb = document.getElementById('sus-pilot'); if (plb) plb.hidden = !!(typeof W.d8IsDemo === 'function' && W.d8IsDemo());
+    var ysl = document.getElementById('sus-yearslot'); if (ysl) ysl.innerHTML = '';   /* the health view puts the year picker back */
     if (!on()) { el.innerHTML = '<div class="sus-card"><b>Sustainability is not switched on for this farm yet.</b><p class="sus-mini">It is in a pilot with a few farms.</p></div>'; return; }
     var c = compute();
     if (!c || c.loading) { el.innerHTML = '<div class="sus-card"><p class="sus-mini">Loading the legal tables…</p></div>'; return; }
+    try { if (typeof W.d8SusTargets === 'function' && W.d8SusTargets()) { _cache.key = null; c = compute(); } } catch (er) {}   /* -473 (S3): the sample's targets, from its own baseline */
     if (c.blocked === 'ni') { el.innerHTML = '<div class="sus-card"><b>Northern Ireland is not in the pilot yet.</b><p class="sus-mini">The Northern Ireland tables are being checked again against the new Nutrients Action Programme before they are shown to a farm.</p></div>'; return; }
     if (c.missing === 'nation') { el.innerHTML = '<div class="sus-card"><b>Which nation is the farm in?</b><p class="sus-mini">The rules differ in England, Wales, Scotland and Northern Ireland. Set the region in Settings.</p><button class="btn-sec" onclick="nav(\'settings\')">Open Settings</button></div>'; return; }
     if (c.refused) { el.innerHTML = '<div class="sus-card"><p class="sus-mini">Nothing to show yet.</p></div>'; return; }
+    _compact = !!c.h;
     var mw = manureWords(c), sw = storeWords(c), shw = sheepWords(c), open = c.jobs.filter(function (j) { return j.open; }), law = open.filter(function (j) { return j.kind === 'law'; });
-    var h = '', part = {};
+    var h = '', part = {}; _compact = !!c.h;
     if (!setupDone()) h += '<div class="sus-card sus-setup"><div><b>Set up Sustainability: 3 short steps</b><p class="sus-mini">We show what the app already holds and ask only what is missing. Every answer is saved where it belongs: Settings, Rainfall or Livestock.</p></div><button class="btn-pri" data-sa="setup">Start</button></div>';
     part.setup = h; h = '';
     h += '<div class="sus-tiles">';
@@ -492,8 +526,10 @@
       if (c.stock && c.stock.slurry) h += tile('Slurry store', sw, 'Open in Livestock', 'ls-stores');   /* -440 (UX-26): only where slurry is kept */
     }
     if (shw) h += tile('Sheep and goat inventory', shw, 'Open in Livestock', 'ls-return');
-    h += tile('Nitrogen and soil', nWords(c), 'Open in Crops', 'crops');   /* Phase 2: the records live in Crops */
-    h += tile('Jobs', { big: open.length ? pl(open.length, 'job') + ' open' : 'Nothing open', st: lawPill(c.jobs), line: 'Legal jobs also show on the Dashboard and in the bell.' }, 'See the jobs', 'jobs');
+    if (!c.h) {   /* -473 (S2): with the overview's tiles these two repeated Nitrogen and the jobs card */
+      h += tile('Nitrogen and soil', nWords(c), 'Open in Crops', 'crops');   /* Phase 2: the records live in Crops */
+      h += tile('Jobs', { big: open.length ? pl(open.length, 'job') + ' open' : 'Nothing open', st: lawPill(c.jobs), line: 'Legal jobs also show on the Dashboard and in the bell.' }, 'See the jobs', 'jobs');
+    }
     h += '</div>';
     part.tiles = h;
     part.jobs = '<div class="sus-card" id="sus-jobs"><h3>Jobs</h3>' + jobsHtml(c.jobs) + '</div>';
@@ -515,7 +551,9 @@
     return ['g', 'Nothing by law'];
   }
   W.susLawPill = lawPill;
-  function tile(k, w, cta, go) { return '<div class="sus-tile"><span class="sus-k">' + e(k) + '</span><b class="sus-big">' + e(w.big) + '</b>' + stPill(w.st) + '<p class="sus-mini">' + e(w.line) + '</p><button class="sus-lnk" data-sa="go" data-v="' + go + '">' + e(cta) + '</button></div>'; }
+  /* -473 (S2/S5): one headline and one status per card; the sentence behind it shows on hover and in the module it opens */
+  function tile(k, w, cta, go) { return '<div class="sus-tile" title="' + e(w.line || '') + '"><span class="sus-k">' + e(k) + '</span><b class="sus-big">' + e(w.big) + '</b>' + stPill(w.st) + (_compact ? '' : '<p class="sus-mini">' + e(w.line) + '</p>') + '<button class="sus-lnk" data-sa="go" data-v="' + go + '">' + e(cta) + '</button></div>'; }
+  var _compact = false;
   /* -440 (UX-43): Northern Ireland uses a herd or flock number, not a CPH */
   function holdingWord(n) { return n === 'N' ? 'Herd number' : 'CPH'; }
   function whereHtml(c) {
@@ -526,7 +564,7 @@
       bits.push('Sheep: ' + (src.sheep === 'livestock' ? 'Livestock herds and movements' : 'none'));
       bits.push('Your register: ' + (rl ? rl + '. It checks Livestock; it never changes the figures' : 'none imported. Import it in Livestock, Register to check the herd'));
     }
-    bits.push('Farm size: ' + (W.ST && W.ST.farmHa ? N(W.ST.farmHa, 1) + ' ha from Settings' : 'missing') + (set().rentedAsk === 'yes' ? ', plus ' + N(set().rentedHa, 1) + ' ha rented' : ''));
+    bits.push('Farm size: ' + (W.ST && W.ST.farmHa ? areaLine() + ' (farm size from Settings)' : 'missing'));   /* -473 (F2) */
     /* -440 (UX-47): say whose answer it is and where it is kept, whichever page it was given on */
     bits.push('NVZ: ' + (c.nvz.how === 'other-nation' ? 'answered before the farm\'s nation changed, so asked again for ' + (NAT[c.nation] || 'this nation') : c.nvz.how === 'whole-territory' ? 'every farm in ' + NAT[c.nation] : c.nvz.assumed ? 'not sure yet, so the NVZ rules are used' : c.nvz.inNvz === true ? 'yes, your answer (kept with your Rainfall settings)' : c.nvz.inNvz === false ? 'no, your answer (kept with your Rainfall settings)' : 'not answered yet'));
     var h = '<ul class="sus-ul">' + bits.map(function (b) { return '<li>' + e(b) + '</li>'; }).join('') + '</ul>';
@@ -539,7 +577,7 @@
     var lg = lsGaps();
     /* -453 (UK-008): Livestock's legal gaps first, each opening Livestock at that record (the inspector card's own landing) */
     var lgH = lg.length ? lg.map(function (g) {
-      return '<div class="sus-job sus-lsgap"><div class="sus-jm"><span class="sus-kind law">By law</span><b>' + e(g.title) + '</b><p class="sus-mini">' + e(g.why) + ' Kept in Livestock.</p></div><div class="sus-ja"><button class="btn-sec sm" data-sa="jobgo" data-v="' + e(g.fx ? 'fx:' + g.fx : (g.sus || 'register')) + '">Open</button></div></div>';
+      return '<div class="sus-job sus-lsgap"><div class="sus-jm"><span class="sus-kind law">By law</span><b>' + e(g.title) + '</b><p class="sus-mini">' + e(String(g.why || '').replace(/\.?$/, '.')) + ' The record is kept in Livestock.</p></div><div class="sus-ja"><button class="btn-sec sm sj1" data-sa="jobgo" data-v="' + e(g.fx ? 'fx:' + g.fx : (g.sus || 'register')) + '">Open</button></div></div>';
     }).join('') : '';
     if (!jobs.length) return lgH || '<p class="sus-mini">Nothing to do here at the moment.</p>';
     if (lgH) return lgH + jobsHtmlEngine(jobs);
@@ -552,11 +590,11 @@
       var st = j.status === 'done' ? 'Done' : j.status === 'later' ? 'Later' : j.status === 'notforus' ? 'Not for us' : null;
       return '<div class="sus-job"><div class="sus-jm"><span class="sus-kind ' + (j.kind === 'law' ? 'law' : 'set') + '">' + (j.kind === 'law' ? 'By law' : j.kind === 'scheme' ? 'Scheme' : j.kind === 'check' ? 'Records check' : 'Setup') + '</span><b>' + e(j.title) + '</b><p class="sus-mini">' + e(j.why) + '</p>' +
         (due ? '<span class="sus-due">' + e(due) + (j.due ? ', ' + e(D(j.due)) : '') + '</span>' : '') + '</div><div class="sus-ja">' +
-        (j.open ? '<button class="btn-sec sm" data-sa="jobgo" data-v="' + e(j.cta) + '">' + (j.kind === 'setup' || j.kind === 'check' ? 'Answer' : 'Open') + '</button>' +
+        (j.open ? '<button class="btn-sec sm sj1" data-sa="jobgo" data-v="' + e(j.cta) + '">' + (j.kind === 'setup' || j.kind === 'check' ? 'Answer' : 'Open') + '</button>' +
           /* -440 (UX-04): a worked-out legal job can't be ticked away; "I've dealt with it" checks it again at once */
-          (j.kind === 'law' && !j.computed && !(j.state === 'upcoming') ? '<button class="btn-sec sm" data-sa="job" data-v="' + e(j.local_id) + '|done">Filed</button>' : '') +
-          (j.kind === 'law' && j.computed ? '<button class="btn-sec sm" data-sa="job" data-v="' + e(j.local_id) + '|recheck">I’ve dealt with it</button>' : '') +
-          '<button class="btn-sec sm" data-sa="job" data-v="' + e(j.local_id) + '|later">Later</button>' + (j.kind === 'setup' && j.rule_id !== 'nvz-answer' && j.rule_id !== 'scot-zone' ? '<button class="btn-sec sm" data-sa="job" data-v="' + e(j.local_id) + '|notforus">Not for us</button>' : '') +
+          (j.kind === 'law' && !j.computed && !(j.state === 'upcoming') ? '<button class="btn-sec sm sj2" data-sa="job" data-v="' + e(j.local_id) + '|done">Filed</button>' : '') +
+          (j.kind === 'law' && j.computed ? '<button class="btn-sec sm sj2" data-sa="job" data-v="' + e(j.local_id) + '|recheck">I’ve dealt with it</button>' : '') +
+          '<button class="btn-sec sm sj3" data-sa="job" data-v="' + e(j.local_id) + '|later">Later</button>' + (j.kind === 'setup' && j.rule_id !== 'nvz-answer' && j.rule_id !== 'scot-zone' ? '<button class="btn-sec sm sj2" data-sa="job" data-v="' + e(j.local_id) + '|notforus">Not for us</button>' : '') +
           (j.rechecked ? '<span class="sus-mini sus-rechk">Checked again: still true from your records. It clears itself when the numbers change.</span>' : '')
                 : '<span class="sus-mini">' + e(st || '') + '</span><button class="sus-lnk" data-sa="job" data-v="' + e(j.local_id) + '|open">Reopen</button>') + '</div></div>';
     };
@@ -637,8 +675,8 @@
     var st = set(), rows = c.manure.rows, n = c.nation, has = function (re) { return rows.some(function (r) { return re.test(r.key); }); }, h = '';
     if (n === 'N') return '';
     if (has(/^suckler_/)) h += '<div class="sus-q"><span class="sus-ql">A typical suckler cow weighs</span>' + seg('size', st.sucklerSize ? 'suckler:' + st.sucklerSize : '', [['suckler:le500', '500 kg or less'], ['suckler:gt500', 'Over 500 kg']], 'Suckler cow size') + (st.sucklerSize ? '' : '<p class="sus-mini">Until you answer we use the higher figure, the safer choice.</p>') + '</div>';
-    if (has(/^ewe_/)) h += '<div class="sus-q"><span class="sus-ql">A typical ewe weighs</span>' + seg('size', st.eweSize ? 'ewe:' + st.eweSize : '', [['ewe:lt60', 'Under 60 kg'], ['ewe:ge60', '60 kg or more']], 'Ewe size') + (st.eweSize ? '' : '<p class="sus-mini">Until you answer we use the higher figure, the safer choice.</p>') + '</div>';
-    if (has(/^dairy_(lt|60|gt)/)) h += '<div class="sus-q"><span class="sus-ql">Milk a cow gives in a year</span>' + seg('size', st.dairyYield ? 'dairy:' + st.dairyYield : '', [['dairy:lt6000', 'Under 6,000 L'], ['dairy:6000_9000', '6,000 to 9,000 L'], ['dairy:gt9000', 'Over 9,000 L']], 'Dairy yield') + (st.dairyYield ? '' : '<p class="sus-mini">Until you answer we use the higher figure, the safer choice.</p>') + '</div>';
+    if (has(/^ewe_/)) h += '<div class="sus-q"><span class="sus-ql">A typical ewe weighs</span>' + seg('size', st.eweSize ? 'ewe:' + st.eweSize : '', (n === 'S' ? [['ewe:lt60', '60 kg or less'], ['ewe:ge60', 'Over 60 kg']] : [['ewe:lt60', 'Under 60 kg'], ['ewe:ge60', '60 kg or more']]), 'Ewe size') + (st.eweSize ? '' : '<p class="sus-mini">Until you answer we use the higher figure, the safer choice.</p>') + '</div>';
+    if (has(/^dairy_(lt|60|gt)/)) h += '<div class="sus-q"><span class="sus-ql">Milk a cow gives in a year</span>' + seg('size', dairyBand() ? 'dairy:' + dairyBand() : '', [['dairy:lt6000', 'Under 6,000 L'], ['dairy:6000_9000', '6,000 to 9,000 L'], ['dairy:gt9000', 'Over 9,000 L']], 'Dairy yield') + (st.dairyYield ? '' : herdMilk() ? '<p class="sus-mini">From your herd’s own milk record in Livestock: ' + N(herdMilk().litres) + ' litres a cow a year. Answer here only if that is not typical.</p>' : '<p class="sus-mini">Until you answer we use the higher figure, the safer choice.</p>') + '</div>';
     return h ? sec('sus-sizes', 'Size and yield, asked once', h, 'The register knows age, not size, and the legal manure figures depend on it.') : '';
   }
   var GROUPS = [['sucklers', 'Suckler cows, their calves and breeding bulls', /^suckler_|^bull_breeding/], ['dairy', 'Dairy cows', /^dairy_(lt|60|gt)|^dairy_cow$/], ['followers', 'Followers (young and finishing cattle)', /^(calf|beef_|dairy_young|dairy_heifer|bull_nonbreeding|cattle_|calf_)/]];
@@ -823,7 +861,7 @@
   }
   function howHtml(c) {
     var M = c.manure, rows = M.rows.filter(function (r) { return r.cite; }).slice(0, 8);
-    var h = '<p class="sus-mini">Each legal class: average head over the year times the legal figure for ' + e(NAT[c.nation]) + '. The holding is the farm plus land you rent or otherwise have at your disposal.</p>';
+    var h = '<p class="sus-mini">Each legal class: average head over the year times the legal figure for ' + e(NAT[c.nation]) + '. The holding is the farm plus land you rent or otherwise have at your disposal, less buildings, yards, roads, water and woodland that is not grazed. Here: ' + e(areaLine()) + '.</p>';
     h += '<ul class="sus-ul">' + rows.map(function (r) { return '<li>' + e((r.label || r.key) + ': ' + N(r.head, 1) + ' x ' + N(r.rate, 2) + ' = ' + N(r.kg) + ' kg N. ' + (r.cite ? r.cite.source : '')) + '</li>'; }).join('') + '</ul>';
     return sec('sus-how', 'How it’s worked out', h + '<p class="sus-mini">' + e(c.law_set || '') + '. Check with your adviser if unsure.</p>');
   }
@@ -888,6 +926,10 @@
           (num(st.rentedHa) > 0 ? '<div class="sus-q"><span class="sus-ql">Is the ' + N(st.rentedHa, 1) + ' ha rented already inside your farm size of ' + N(own, 1) + ' ha?</span>' + seg('rentin', st.rentedIn || '', [['yes', 'Yes, it is inside'], ['no', 'No, it is on top']], 'Rented land inside the farm size') + '</div>' : '') +   /* -447 (P1-5) */
           '<p class="sus-mini">' + (st.rentedIn === 'no' ? 'Limits are worked out over your ' + N(own, 1) + ' ha plus ' + N(st.rentedHa || 0, 1) + ' ha rented: ' + N(own + (num(st.rentedHa) || 0), 1) + ' ha in total.' : st.rentedIn === 'yes' ? 'Limits are worked out over ' + N(holdingHa() || 0, 1) + ' ha, the rented land included.' : 'Until you say, limits are worked out over ' + N(holdingHa() || 0, 1) + ' ha (the rented land counted as inside, the cautious side).') + '</p>'
         : st.rentedAsk === 'no' ? '<p class="sus-mini">Limits are worked out over your ' + N(own, 1) + ' ha.</p>' : st.rentedAsk === 'unsure' ? '<p class="sus-mini">Until you know, limits are worked out over your ' + N(own, 1) + ' ha. It is on your jobs list.</p>' : '<p class="sus-mini">Land you rent and have at your disposal counts as part of your farm for the manure limit.</p>') + '</div>';
+    /* -473 (S4): the land the 170 kg limit leaves out (GOV.UK NVZ rules: surface water, hardstanding, buildings, roads, woodland unless grazed) */
+    var gh = holdingHa() || 0, nc = notCountHa();
+    h += '<h4>Land the manure limit leaves out</h4><label class="sus-f"><span>Of the ' + N(gh, 1) + ' ha, how many hectares are buildings, yards, roads, water or woodland that is not grazed?</span><input type="number" min="0" step="0.1" data-sf="set:notCountHa" value="' + e(nc == null ? '' : nc) + '"></label>' +
+      '<p class="sus-mini">' + (nc == null ? 'Until you say, the 170 kg limit is worked out over the whole ' + N(gh, 1) + ' ha, this land included.' : nc >= gh ? 'That is the whole farm, so the limit uses the ' + N(gh, 1) + ' ha until the figure is corrected.' : 'The 170 kg limit is worked out over ' + N(gh - nc, 1) + ' ha: ' + N(gh, 1) + ' ha less ' + N(nc, 1) + ' ha.') + ' The rule leaves these out of the area (GOV.UK, Nitrate vulnerable zones: rules for farmers and land managers).</p>';
     h += '<h4>Livestock</h4>';
     var noStock = !herds.length && !(S() && (S().batches.length || S().counts.length));
     if (noStock && lsOff() && !_ui.showStock) return h + '<p class="sus-mini">This farm’s setup has no livestock, so there is nothing to count here.</p><div class="sus-bt"><button class="btn-sec sm" data-sa="showstock">We keep livestock</button></div>';   /* -440 (UX-10) */
@@ -1236,17 +1278,17 @@
     var T = W.ST || {}, M = c.manure, mw = manureWords(c), sw = storeWords(c), shw = sheepWords(c);
     var stk = c.stock || { any: true, slurry: true }, ttl = stk.any ? 'Livestock manure and storage' : 'Nitrogen and soil';   /* -440 (UX-10, UX-26) */
     var h = '<h1>' + ttl + ', ' + c.year + '</h1><div class="meta">' + e(T.farmName || 'Your farm') + (T.cphNumber ? ', ' + holdingWord(c.nation) + ' ' + e(T.cphNumber) : '') + ', ' + e(NAT[c.nation]) + '. Printed ' + e(D(c.today)) + '. For your own file: we don’t send it anywhere.</div>';
-    if (stk.any) { h += '<h2>Manure nitrogen over the holding</h2><p><b>' + e(mw.big) + '</b>: ' + e(mw.st[1]) + '. ' + e(mw.line) + '</p>';
+    if (stk.any) { h += '<h2>Manure nitrogen over the holding</h2><p><b>' + e(mw.big) + '</b>: ' + e(lc(mw.st[1])) + '. ' + e(mw.line) + '</p>';
     h += '<table><tr><th>Legal class</th><th class="amt">Average head</th><th class="amt">kg N a head</th><th class="amt">kg N</th></tr>' + M.rows.map(function (r) { return '<tr><td>' + e(r.label || r.key) + (r.estimate ? ' (estimate)' : '') + '</td><td class="amt">' + N(r.head, 1) + '</td><td class="amt">' + N(r.rate, 2) + '</td><td class="amt">' + N(r.kg) + '</td></tr>'; }).join('') +
       (M.adjustKg ? '<tr><td>Manure moved on or off the holding</td><td></td><td></td><td class="amt">' + N(M.adjustKg) + '</td></tr>' : '') + '<tr class="total"><td>Total</td><td></td><td></td><td class="amt">' + N(M.kg) + '</td></tr></table>';
-    h += '<p class="meta">Holding: ' + (M.holdingHa ? N(M.holdingHa, 1) + ' ha (the farm' + (set().rentedAsk === 'yes' ? ' plus ' + N(set().rentedHa, 1) + ' ha rented' : '') + ')' : 'not known') + '. ' + e(M.cite ? M.cite.source : '') + '.</p>';
-    if (M.estimates.length) h += '<p class="meta">Estimates: ' + e(M.estimates.join('; ')) + '.</p>';
+    h += '<p class="meta">Holding: ' + e(areaLine()) + '. ' + e(M.cite ? M.cite.source : '') + '.</p>';
+    if (M.estimates.length) h += metaList('Estimates', M.estimates);
     var rl0 = typeof W.susRegLine === 'function' ? W.susRegLine(c) : null; if (rl0) h += '<p class="meta">Head counts from Livestock. ' + e(rl0) + '.</p>';
-    if (stk.slurry) { h += '<h2>Slurry storage</h2><p><b>' + e(sw.big) + '</b>: ' + e(sw.st[1]) + '. ' + e(sw.line) + '</p>';
-    if (c.store && c.store.estimates && c.store.estimates.length) h += '<p class="meta">Estimates: ' + e(c.store.estimates.join('; ')) + '.</p>'; } }
-    if (shw) h += '<h2>Sheep and goat inventory</h2><p><b>' + e(shw.big) + '</b>: ' + e(shw.st[1]) + '. ' + e(shw.line) + '</p>';
-    if (c.n && c.n.has) { var nw = nWords(c); h += '<h2>Nitrogen and soil (records in Crops)</h2><p><b>' + e(nw.big) + '</b>: ' + e(nw.st[1]) + '. ' + e(nw.line) + '</p>' +
-      (c.n.rec.crops.length ? '<table><tr><th>Crop</th><th class="amt">Area, ha</th><th class="amt">Allowed, kg N/ha</th><th class="amt">Applied, kg N/ha</th></tr>' + c.n.rec.crops.map(function (k) { return '<tr><td>' + e(k.label) + '</td><td class="amt">' + N(k.area, 1) + '</td><td class="amt">' + (k.limitKgHa == null ? '' : N(k.limitKgHa)) + '</td><td class="amt">' + N(k.appliedKgHa) + '</td></tr>'; }).join('') + '</table>' : ''); }
+    if (stk.slurry) { h += '<h2>Slurry storage</h2><p><b>' + e(sw.big) + '</b>: ' + e(lc(sw.st[1])) + '. ' + e(sw.line) + '</p>';
+    if (c.store && c.store.estimates && c.store.estimates.length) h += metaList('Estimates', c.store.estimates); } }
+    if (shw) h += '<h2>Sheep and goat inventory</h2><p><b>' + e(shw.big) + '</b>: ' + e(lc(shw.st[1])) + '. ' + e(shw.line) + '</p>';
+    if (c.n && c.n.has) { var nw = nWords(c); h += '<h2>Nitrogen and soil (records in Crops)</h2><p><b>' + e(nw.big) + '</b>' + (/^within/i.test(nw.big) && /^within/i.test(nw.st[1]) ? '. ' : ': ' + e(lc(nw.st[1])) + '. ') + e(nw.line) + '</p>' +
+      (c.n.rec.crops.length ? '<p class="meta">Crop N max for the crops in the ground now, with the N applied since each was sown.</p><table><tr><th>Crop</th><th class="amt">Area, ha</th><th class="amt">Allowed, kg N/ha</th><th class="amt">Applied, kg N/ha</th></tr>' + c.n.rec.crops.map(function (k) { return '<tr><td>' + e(k.label) + '</td><td class="amt">' + N(k.area, 1) + '</td><td class="amt">' + (k.limitKgHa == null ? '' : N(k.limitKgHa)) + '</td><td class="amt">' + N(k.appliedKgHa) + '</td></tr>'; }).join('') + '</table>' : ''); }
     if (c.n && c.n.has && (c.n.rec.breaches || []).length) h += '<p><b>Spread in a closed period</b> (as recorded):</p><table><tr><th>Date</th><th>Field</th><th>Product</th><th>Closed period</th><th>Reason</th></tr>' + c.n.rec.breaches.map(function (b) { return '<tr><td>' + e(D(b.date)) + '</td><td>' + e(b.fieldName) + '</td><td>' + e(b.product) + '</td><td>' + e(D(b.from) + ' to ' + D(b.to)) + '</td><td>' + e(b.reasonWords) + '</td></tr>'; }).join('') + '</table>';   /* -446 (P0-4) */
     var open = c.jobs.filter(function (j) { return j.open && j.kind === 'law'; });
     h += '<h2>Legal jobs</h2>' + (open.length ? '<table><tr><th>Job</th><th>Due</th></tr>' + open.map(function (j) { return '<tr><td><b>' + e(j.title) + '</b><br>' + e(j.why) + '</td><td>' + e(j.due ? D(j.due) : '') + '</td></tr>'; }).join('') + '</table>' : (lawLater(c.jobs).length ? '' : '<p>None open.</p>'));
@@ -1415,13 +1457,14 @@
     var c = compute(); if (!c || !c.n) return c && c.blocked === 'ni' ? '' : '';
     var X = c.n, R = X.rec, E = EN(), h = '<div id="sus-crop-n" class="sus-ls" style="margin:6px 0 18px">';
     var w = nWords(c);
-    h += '<div class="sus-card sus-head"><div><span class="sus-k">Nitrogen and soil, 12 months to ' + e(D(c.today)) + '</span><b class="sus-big">' + e(w.big) + '</b><p class="sus-mini">' + e(w.line) + '</p></div>' + stPill(w.st) + '</div>';
+    h += '<div class="sus-card sus-head"><div><span class="sus-k">Nitrogen and soil</span><b class="sus-big">' + e(w.big) + '</b><p class="sus-mini">' + e(w.line) + '</p></div>' + stPill(w.st) + '</div>';
     /* N max by crop */
     var nm = '<div class="sus-scroll"><table class="sus-t"><tr><th>Crop</th><th class="n">Area, ha</th><th class="n">Allowed, kg N/ha</th><th class="n">Applied, kg N/ha</th><th>Status</th></tr>' +
       R.crops.map(function (k) { var s = k.status === 'over' ? ['r', 'Over'] : k.status === 'within' ? ['g', 'Within'] : k.status === 'no-limit' ? ['n', 'No limit here'] : ['a', 'Missing'];
         return '<tr><td>' + e(k.label) + (k.tags.length ? '<br><span class="sus-mini">' + e(k.tags.join('; ')) + '</span>' : '') + '</td><td class="n">' + N(k.area, 1) + '</td><td class="n">' + (k.limitKgHa == null ? '' : N(k.limitKgHa)) + '</td><td class="n">' + N(k.appliedKgHa) + '</td><td>' + stPill(s) + '</td></tr>'; }).join('') + '</table></div>';
-    h += sec('sus-nmax', 'Crop N max', R.crops.length ? nm : '<p class="sus-mini">Plant a field in Crops and the limit for its crop shows here.</p>',
-      'Manufactured N plus the crop-available N from organic manure, over the area of each crop. ' + ((LAW().nations[c.nation].nmax || {}).source || ''));
+    /* -473 (F4): the table is the crops in the ground now, so it says so; last season's applications were for the crop before */
+    h += sec('sus-nmax', 'Crop N max, the crops in the ground now', R.crops.length ? nm : '<p class="sus-mini">Plant a field in Crops and the limit for its crop shows here.</p>',
+      'Manufactured N plus the crop-available N from organic manure since each crop was sown, over its area. Applications for the crops harvested before are in the NVZ records below. ' + ((LAW().nations[c.nation].nmax || {}).source || ''));
     /* 250 per field */
     var fo = Object.keys(R.organic.fields).map(function (f) { var x = R.organic.fields[f], L0 = landOf(f); return '<tr><td>' + e(L0 ? L0.name : f) + '</td><td class="n">' + N(x.nowKgHa) + '</td><td class="n">' + N(x.worstKgHa) + '</td><td>' + stPill(x.over ? ['r', 'Over 250'] : ['g', 'Within 250']) + '</td></tr>'; }).join('');
     h += sec('sus-org', 'Organic manure on each field', fo ? '<div class="sus-scroll"><table class="sus-t"><tr><th>Field</th><th class="n">Last 12 months</th><th class="n">Most in any 12 months</th><th>Status</th></tr>' + fo + '</table></div>' : R.organic.applies === false ? '<p class="sus-mini">' + e((R.organic.why || 'No 250 kg field limit here').replace(/^./, function (c) { return c.toUpperCase(); })) + '. Each application is still in the NVZ record below.</p>' : '<p class="sus-mini">No organic manure spread on a field yet. Record slurry and FYM in Crops, Inputs (as an organic manure) or in Livestock, Manure (spread here, with the field).</p>',

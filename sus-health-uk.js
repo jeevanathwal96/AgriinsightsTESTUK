@@ -110,7 +110,7 @@
     if (limeMissing) fp.missing.push('lime: ' + pl(limeMissing, 'record') + ' without the tonnes');
     if (so && so.both) fp.estimates.push('solar: a whole-year figure and monthly figures both typed, so the whole-year one is used');
     if (fuelFrom === 'log') fp.estimates.push('fuel from the litres issued in the fuel log (no litres on the fuel bills)');
-    var ha = c.holdingHa || null, fN = 0; fert.forEach(function (r) { if (r.kgN > 0) fN += r.kgN; });
+    var ha = c.grossHa || c.holdingHa || null, fN = 0; fert.forEach(function (r) { if (r.kgN > 0) fN += r.kgN; });
     /* -440 (UX-33): organic manure spread in the year (the NVZ record rows: Crops inputs and Livestock spreading), so the one N headline includes it */
     var oN = 0; ((c.n && c.n.rec && c.n.rec.rows) || []).forEach(function (r) { if (r && /organic/i.test(String(r.type || '')) && String(r.date || '').slice(0, 4) === String(y) && r.kgN > 0) oN += r.kgN; });
     var any = fert.length || lime.length || fuel.length || elec.length || feed.length || (P.fuelLog[y] > 0) || (so && so.generatedKwh > 0);
@@ -126,7 +126,8 @@
     want.forEach(function (y) { out.years[y] = yearFp(c, P, y); });
     out.firstYear = !out.years[Y - 1].hasRecords;
     var Wt = P.water; out.water = {};
-    want.forEach(function (y) { out.water[y] = Wt ? E.waterUse({ readings: Wt.readings, year: y, authorisedM3: Wt.authorised, nation: c.nation }, LAW()) : null; });
+    var wys = (typeof W.cropWaterYearStart === 'function' ? W.cropWaterYearStart() : '04-01');   /* -473 (S1): "this year" is the licence year running today */
+    want.forEach(function (y) { out.water[y] = Wt ? E.waterUse({ readings: Wt.readings, year: y - (c.today.slice(5) < wys ? 1 : 0), yearStart: wys, authorisedM3: Wt.authorised, nation: c.nation }, LAW()) : null; });
     out.waterLicence = Wt ? Wt.licence : '';
     out.hab = E.habitatSummary(P.hab, c.holdingHa);
     var hDays = want.map(function (y) { return y === Y ? c.today : y + '-12-31'; });
@@ -149,7 +150,7 @@
     var T = P.set.targets || {}, items = T.items || {};
     out.targets = Object.keys(METRICS).filter(function (k) { return items[k] && num(items[k].v) !== null; }).map(function (k) {
       var t = items[k], m = METRICS[k], b = num(P.set.baselineYear), base = k === 'habitat' ? num(t.base) : (b ? out.val(k, b) : null);
-      return { k: k, n: m.n, t: t, p: E.targetProgress({ unit: m.u, dp: m.dp, lowerIsBetter: m.low, base: base, baseYear: k === 'habitat' ? (t.baseYear || b) : b, now: out.val(k, Y), nowYear: Y, target: num(t.v), byYear: num(t.by) }) };
+      return { k: k, n: m.n, t: t, p: E.targetProgress({ unit: m.u, dp: m.dp, lowerIsBetter: m.low, base: base, baseYear: k === 'habitat' ? (t.baseYear || b) : b, now: out.val(k, Y), nowYear: Y, target: num(t.v), byYear: num(t.by), partYear: c.today < Y + '-12-31', cumulative: k === 'carbon' || k === 'carbonHa' || k === 'nHa' || k === 'grid' || k === 'water' }) };
     });
     out.reviewBy = T.reviewBy || null; out.reviewedAt = P.set.reviewedAt || null; out.baselineYear = num(P.set.baselineYear);
     out.reviewDue = !!(out.reviewBy && out.reviewBy <= c.today);
@@ -185,50 +186,75 @@
     else if (_ui.tab === 't') body = targetsTab(c, H);
     else if (_ui.tab === 'ask') body = (typeof W.susAsksHtml === 'function') ? W.susAsksHtml(c) : '';
     else body = phase1.jobs + phase1.where + sourcesCard(c, H, Y);   /* -440 (UX-23): the factor set, the method and the factor table, for an adviser */
-    return phase1.setup + tabs + (_ui.tab === 'ov' || _ui.tab === 'c' || _ui.tab === 'e' || _ui.tab === 'w' ? yearBar(H, Y) : '') + body;
+    /* -473 (S2): the year picker sits in the title row (sus-yearslot), its note under the tabs only when there is one */
+    var yr = _ui.tab === 'ov' || _ui.tab === 'c' || _ui.tab === 'e' || _ui.tab === 'w', yb = yr ? yearBar(H, Y) : { seg: '', note: '' };
+    try { var slot = document.getElementById('sus-yearslot'); if (slot) slot.innerHTML = H.firstYear ? '' : yb.seg; } catch (er) {}   /* one year only: no picker */
+    return phase1.setup + tabs + (yb.note ? '<div class="sus-card sus-yb">' + yb.note + '</div>' : '') + body;
   }
   function setupDone() { try { var st = A().set().setup || {}; return !!st.finishedAt; } catch (er) { return true; } }
   function setLine(H) { var M = H.method; return 'Factor set ' + H.set + ' (DESNZ 2026, IPCC 2019 Refinement, UK GHG inventory 2026). Nitrous oxide method: ' + (M ? M.label + (M.status === 'confirmed' ? '' : ', not decided yet') : 'none') + '.'; }
   function yearBar(H, Y) {
-    var ys = [H.Y - 1, H.Y], h = '<div class="sus-card sus-yb"><div class="sus-seg" role="group" aria-label="Year">' + ys.map(function (y) { var o = y === Y; return '<button type="button" data-sh="year" data-v="' + y + '" class="' + (o ? 'on' : '') + '" aria-pressed="' + o + '">' + y + '</button>'; }).join('') + '</div>';
+    var ys = H.firstYear ? [H.Y] : [H.Y - 1, H.Y], seg = '<div class="sus-seg sus-yseg" role="group" aria-label="Year">' + ys.map(function (y) { var o = y === Y; return '<button type="button" data-sh="year" data-v="' + y + '" class="' + (o ? 'on' : '') + '" aria-pressed="' + o + '">' + y + '</button>'; }).join('') + '</div>', note = '';
     /* -440 (UX-23): the factor-set line lives in Jobs and sources, not on every tab */
     if (Y !== H.Y) {
       var s = H.stored[Y], rc = H.years[Y].recalc;
-      if (s) h += '<p class="sus-mini sus-warn"><b>Your ' + Y + ' figure (' + N(s.value) + ' t) was worked out with ' + e(s.set) + '.</b> It stays as it was until you choose to recalculate it with this year’s set. <button class="btn-sec sm" data-sh="recalc" data-v="' + Y + '">Recalculate ' + Y + ' with this year’s set</button></p>';
-      else if (rc) h += '<p class="sus-mini"><b>' + Y + ' was recalculated on purpose with ' + e(rc.to) + ' on ' + e(D(rc.on)) + '</b> (it was ' + e(rc.from) + '), so it compares like for like with ' + H.Y + '.</p>';
-      else h += '<p class="sus-mini">' + Y + ' is worked out with the same factor set as ' + H.Y + ', so the two years compare like for like.</p>';
-    }
-    return h + '</div>';
+      if (s) note = '<p class="sus-mini sus-warn"><b>Your ' + Y + ' figure (' + N(s.value) + ' t) was worked out with ' + e(s.set) + '.</b> It stays as it was until you choose to recalculate it with this year’s set. <button class="btn-sec sm" data-sh="recalc" data-v="' + Y + '">Recalculate ' + Y + ' with this year’s set</button></p>';
+      else if (rc) note = '<p class="sus-mini"><b>' + Y + ' was recalculated on purpose with ' + e(rc.to) + ' on ' + e(D(rc.on)) + '</b> (it was ' + e(rc.from) + '), so it compares like for like with ' + H.Y + '.</p>';
+    } else if (H.firstYear) note = '<p class="sus-mini">' + H.Y + ' is the first year with records, so there is nothing from ' + (H.Y - 1) + ' to compare with yet.</p>';
+    return { seg: seg, note: note };
   }
-  function firstYearCard(H) {
-    var R = H.years[H.Y], miss = R.fp.missing.slice(); if (!H.hab.features) miss.push('nature: no hedges, woodland, ponds or margins recorded'); var w = H.water[H.Y]; if (H.waterLicence && !(w && w.readings >= 2)) miss.push('water: fewer than two meter readings');
-    if (!H.targets.length) miss.push('targets: none set (nothing is set for you)');
-    return '<div class="sus-card sus-first"><b>First year: there is no ' + H.P + ' to compare with yet.</b><p class="sus-mini">The figures below are ' + H.Y + ' only.' + (!setupDone() ? '' : miss.length ? ' Still missing: ' + e(miss.join('; ')) + '.' : ' Nothing is missing for ' + H.Y + '.') + '</p></div>';
+  /* -473 (S2, owner pick a, 7 Dec 2026): what is missing for the year shown, as a short list that follows the year (it said
+     "there is no 2025" above 2025's own figures, and chained "electricity: …; nature: …" with colons) */
+  var MISS_AREA = { fertiliser: 'Fertiliser', fuel: 'Fuel', electricity: 'Electricity' };
+  function lst(list) { return '<ul class="sus-ul">' + (list || []).map(function (x) { x = String(x); return '<li>' + e(x.charAt(0).toUpperCase() + x.slice(1)) + (/[.)]$/.test(x) ? '' : '.') + '</li>'; }).join('') + '</ul>'; }
+  /* -473 (S5, X7): the factor in words; the formula behind the ⓘ (it read "EF 0.0033 + indirect") */
+  function fWords(f) { f = String(f || ''); if (!/\bEF|IPCC|EF3|EF1/.test(f)) return e(f);
+    var w = /CH₄|CH4|methane|MCF|Table 10\.14|volatile/i.test(f) ? 'Methane from the store (IPCC 2019)' : /storage/i.test(f) ? 'Nitrous oxide from the store (IPCC 2019)' : /spread/i.test(f) ? 'Nitrous oxide after spreading' : 'Nitrous oxide, direct and indirect';
+    return e(w) + ' <span class="sus-i" tabindex="0" role="img" aria-label="' + e(f) + '" title="' + e(f) + '">ⓘ</span>'; }
+  function cap(x) { x = String(x || ''); return x.charAt(0).toUpperCase() + x.slice(1); }
+  function missingFor(c, H, Y) {
+    var R = H.years[Y], out = [], w = H.water[Y];
+    var early = Y === H.Y && c.today < Y + '-03-01';   /* the first two months: "nothing this year" is not missing yet */
+    (R.fp.missing || []).forEach(function (m) { if (early && /this year/.test(m)) return; var i = m.indexOf(': '), k = i > 0 ? m.slice(0, i) : ''; out.push(MISS_AREA[k] ? [MISS_AREA[k], cap(m.slice(i + 2))] : ['', cap(m)]); });
+    var nn = R.fert.filter(function (r) { return r.kgN === null; }).length; if (nn) out.push(['Fertiliser', 'N missing on ' + pl(nn, 'record')]);
+    if (Y === H.Y && !H.hab.features) out.push(['Nature', 'No hedges, woodland, ponds or margins recorded']);
+    if (H.waterLicence && !(w && w.readings >= 2)) out.push(['Water', 'Fewer than two meter readings in the licence year']);
+    if (Y === H.Y && H.waterLicence && w && w.readings >= 2 && !((W.ST_CROP && W.ST_CROP.compliance && W.ST_CROP.compliance.waterReadings) || []).some(function (r) { return String(r.date || '').slice(0, 7) === c.today.slice(0, 7); })) out.push(['Water', 'This month’s meter reading']);
+    if (Y === H.Y && H.reviewDue) out.push(['Targets', 'Review due ' + D(H.reviewBy)]);
+    return out;
   }
-  /* Overview: the Today strip, six numbers that open their workings and switch the one chart, then the manure tiles */
+  function missCard(c, H, Y) {
+    var m = missingFor(c, H, Y); if (!m.length || !setupDone()) return '';
+    return '<div class="sus-card sus-miss"><b>Still to add for ' + Y + '</b><ul class="sus-ul">' + m.map(function (x) { return '<li>' + (x[0] ? '<b>' + e(x[0]) + '.</b> ' : '') + e(x[1]) + '.</li>'; }).join('') + '</ul></div>';
+  }
+  /* the year note: said once, beside the year it is about */
+  function firstYearCard(H) { return ''; }
+  /* Overview: the jobs card, what is missing (only when something is), six tiles in a 3 x 2 grid (one headline and one status
+     each; the detail is behind "See the workings"), the chart at its own size, then the manure cards */
   function overview(c, H, Y, p1tiles) {
-    var h = today(c, H);
-    if (H.firstYear) h += firstYearCard(H);
+    var h = today(c, H) + missCard(c, H, Y);
     var T = tiles(c, H, Y);
-    h += '<div class="sus-tiles sus-six">' + T.map(function (t) { var o = _ui.work === t.k; return '<button type="button" class="sus-tile sus-tbtn' + (o ? ' on' : '') + '" data-sh="work" data-v="' + t.k + '" aria-expanded="' + o + '"><span class="sus-k">' + e(t.n) + '</span><b class="sus-big">' + e(t.big) + '</b>' + pill(t.st) + '<span class="sus-mini">' + e(t.line) + '</span><span class="sus-lnk">' + (o ? 'Hide the workings' : 'See the workings') + '</span></button>'; }).join('') + '</div>';
-    if (_ui.work) { var w = T.filter(function (t) { return t.k === _ui.work; })[0]; if (w) h += '<div class="sus-card sus-work" id="sus-work"><h3>' + e(w.n) + ', ' + (w.yearless ? 'as of today' : Y) + ': the workings</h3>' + w.work() + '</div>'; }
+    h += '<div class="sus-six">' + T.map(function (t) { var o = _ui.work === t.k; return '<button type="button" class="sus-tile sus-tbtn' + (o ? ' on' : '') + '" data-sh="work" data-v="' + t.k + '" aria-expanded="' + o + '"><span class="sus-k">' + e(t.n) + '</span><b class="sus-big">' + e(t.big) + '</b>' + pill(t.st) + '<span class="sus-lnk">' + (o ? 'Hide the workings' : 'See the workings') + '</span></button>'; }).join('') + '</div>';
+    if (_ui.work) { var w = T.filter(function (t) { return t.k === _ui.work; })[0]; if (w) h += '<div class="sus-card sus-work" id="sus-work"><h3>' + e(w.n) + ', ' + (w.yearless ? 'as of today' : Y) + ': the workings</h3>' + (w.line ? '<p class="sus-mini sus-wl">' + e(w.line) + '</p>' : '') + w.work() + '</div>'; }
     h += chart(c, H, Y);
-    h += '<h3 class="sus-h">' + (c.stock && !c.stock.any ? 'Livestock and nitrogen' : c.stock && !c.stock.slurry ? 'Manure and nitrogen' : 'Manure, the store and nitrogen') + '</h3>' + p1tiles;   /* -440 (UX-10, UX-26) */
+    h += '<h3 class="sus-h">' + (c.stock && !c.stock.any ? 'Livestock' : 'Manure and the inventory') + '</h3>' + p1tiles;   /* -473: the second Nitrogen and Jobs cards are gone (they repeated the tiles above) */
     return h;
   }
+  function jobState(j) {
+    if (j.late) return ['a', 'Late, still accepted until ' + D(j.due)];
+    if (j.dueIn == null) return j.kind === 'law' ? ['r', 'Needed by law'] : null;
+    return j.dueIn < 0 ? ['r', 'Overdue ' + pl(-j.dueIn, 'day')] : j.dueIn === 0 ? ['a', 'Due today'] : j.dueIn <= 31 ? ['a', 'Due ' + D(j.due)] : ['n', 'Due ' + D(j.due)];
+  }
   function today(c, H) {
-    var open = c.jobs.filter(function (j) { return j.open; }), law = open.filter(function (j) { return j.kind === 'law'; }), R = H.years[H.Y], miss = [];
-    var mo = c.today.slice(0, 7), w = H.water[H.Y];
-    if (R.elecNoKwh) miss.push('the kWh on ' + pl(R.elecNoKwh, 'electricity bill'));
-    if (!R.fuel.length && !R.fuelLog) miss.push('fuel litres');
-    if (R.fert.some(function (r) { return r.kgN === null; })) miss.push('N on ' + pl(R.fert.filter(function (r) { return r.kgN === null; }).length, 'fertiliser record'));
-    if (H.waterLicence && w && !((W.ST_CROP && W.ST_CROP.compliance && W.ST_CROP.compliance.waterReadings) || []).some(function (r) { return String(r.date || '').slice(0, 7) === mo; })) miss.push('this month’s water meter reading');
-    if (H.reviewDue) miss.push('your targets review (due ' + D(H.reviewBy) + ')');
-    var d = new Date(c.today + 'T12:00:00'), day = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-    var h = '<div class="sus-card sus-today"><div class="sus-gh"><div><span class="sus-k">' + e(day) + '</span><b class="sus-big">' + (open.length ? pl(open.length, 'job') + ' to do' : 'Nothing to do') + '</b></div>' + pill(typeof W.susLawPill === 'function' ? W.susLawPill(c.jobs) : law.length ? ['a', pl(law.length, 'job') + ' by law'] : ['g', 'Nothing by law']) + '</div>';
-    /* -440 (UX-25): until setup is done the tiles' "Not started" says it once; no second and third "missing" list */
-    if (setupDone()) h += '<p class="sus-mini">' + (miss.length ? 'Missing this year: ' + e(miss.join(', ')) + '.' : 'Nothing missing from this year’s records.') + '</p>';
-    if (open.length) h += '<ol class="sus-ul">' + open.slice(0, 3).map(function (j) { return '<li>' + (j.cta ? '<button type="button" class="sus-lnk" style="font-weight:700;text-align:left" data-sa="jobgo" data-v="' + e(j.cta) + '">' + e(j.title) + '</button>' : '<b>' + e(j.title) + '</b>') + ' <span class="sus-mini">' + e(j.kind === 'law' ? 'By law' : j.kind === 'scheme' ? 'Scheme' : 'Setup') + '</span></li>'; }).join('') + '</ol><button class="sus-lnk" data-sh="tab" data-v="jobs">See all the jobs</button>';
+    var open = c.jobs.filter(function (j) { return j.open; }), law = open.filter(function (j) { return j.kind === 'law'; }), lg = typeof W.susLsGaps === 'function' ? W.susLsGaps() : [], rest = open.length - law.length;
+    var nLaw = law.length + lg.length;
+    var h = '<div class="sus-card sus-today"><div class="sus-gh"><b class="sus-big">' + (nLaw ? pl(nLaw, 'job') + ' by law' : open.length ? pl(open.length, 'job') + ' to do' : 'Nothing to do') + '</b>' + (nLaw ? '' : pill(typeof W.susLawPill === 'function' ? W.susLawPill(c.jobs) : ['g', 'Nothing by law'])) + '</div>';
+    var rows = lg.map(function (g) { return { title: g.title, cta: g.fx ? 'fx:' + g.fx : (g.sus || 'register'), st: ['r', 'Needed by law'] }; })
+      .concat(law.map(function (j) { return { title: j.title, cta: j.cta, st: jobState(j) }; })).slice(0, 3);
+    if (!rows.length) rows = open.slice(0, 3).map(function (j) { return { title: j.title, cta: j.cta, st: jobState(j) }; });
+    if (rows.length) h += '<div class="sus-jl">' + rows.map(function (r) { return '<div class="sus-jr">' + (r.cta ? '<button type="button" class="sus-lnk sus-jt" data-sa="jobgo" data-v="' + e(r.cta) + '">' + e(r.title) + '</button>' : '<b>' + e(r.title) + '</b>') + (r.st ? pill(r.st) : '') + '</div>'; }).join('') + '</div>';
+    if (nLaw && rest) h += '<p class="sus-mini">And ' + pl(rest, 'setup question') + ' to answer.</p>';
+    if (open.length || lg.length) h += '<button class="sus-lnk" data-sh="tab" data-v="jobs">See all the jobs</button>';
     return h + '</div>';
   }
   function cmp(H, k, Y, fmt) { if (H.firstYear || Y !== H.Y || ((k === 'carbon' || k === 'carbonHa') && H.stored[Y - 1])) return null; var a = H.val(k, Y), b = H.val(k, Y - 1); if (a == null || b == null || !b) return null; var p = Math.round((a - b) / Math.abs(b) * 100); return p === 0 ? 'the same as ' + (Y - 1) : (p > 0 ? '+' : '') + p + '% on ' + (Y - 1); }
@@ -244,7 +270,7 @@
     /* 2. nitrogen */
     /* -440 (UX-33): one N headline with the manure in it: fertiliser and organic manure, per hectare farmed */
     var nh = R.nHa, chN = cmp(H, 'nHa', Y), allH = R.allHa, fa = c.inputs.p4.farmedHa;
-    out.push({ k: 'n', n: 'Nitrogen', big: allH ? N(allH) + ' kg N per ha' : (R.fert.length ? 'N missing on records' : 'Nothing spread on fields yet'), st: allH ? (chN && !R.oN ? (better('nHa', H.val('nHa', Y), H.val('nHa', Y - 1)) ? ['g', 'Lower than ' + (Y - 1)] : ['a', 'Higher than ' + (Y - 1)]) : ['g', 'From Crops']) : ['n', 'Not started'],
+    out.push({ k: 'n', n: 'Nitrogen', big: allH ? N(allH) + ' kg N per ha' : (R.fert.length ? 'N missing on records' : 'Nothing spread on fields yet'), st: allH ? (chN && !R.oN ? (Math.round(H.val('nHa', Y)) === Math.round(H.val('nHa', Y - 1)) ? ['g', 'Same as ' + (Y - 1)] : better('nHa', H.val('nHa', Y), H.val('nHa', Y - 1)) ? ['g', 'Lower than ' + (Y - 1)] : ['a', 'Higher than ' + (Y - 1)]) : ['g', 'From Crops']) : ['n', 'Not started'],
       line: allH ? N(R.fN) + ' kg of N from fertiliser' + (R.oN ? ' and ' + N(R.oN) + ' kg from organic manure' : '') + ' over ' + N(fa, 1) + ' ha farmed.' + (chN && !R.oN ? ' ' + chN + '.' : '') + tgt('nHa') : ((c.manure && c.manure.kg > 0) ? 'Livestock manure is on the farm (Manure nitrogen, below); this tile counts what is spread on fields. ' : '') + 'Log fertiliser and manure spread in Crops with the N and the amount.', work: function () { return nWork(c, H, Y); } });
     /* 3. soil (as of today) */
     var S0 = c.n && c.n.soil, nf = S0 ? (S0.fields || []).length : 0;
@@ -262,22 +288,22 @@
     /* 6. water */
     var wt = H.water[Y];
     out.push({ k: 'w', n: 'Water', big: wt && wt.m3 != null ? N(wt.m3) + ' m³ taken' : (wt && wt.readings ? 'One reading so far' : 'No meter readings'), st: wt && wt.share != null ? (wt.share > 1 ? ['r', 'Over the licence'] : ['g', Math.round(wt.share * 100) + '% of the licence']) : (wt && wt.m3 != null ? ['g', 'From your meter'] : ['n', 'Not started']),
-      line: wt && wt.m3 != null ? 'From ' + pl(wt.readings, 'meter reading') + ' in Crops.' + (wt.authorisedM3 ? ' Licence ' + N(wt.authorisedM3) + ' m³ a year.' : '') + tgt('water') : 'Meter readings and the licence live in Crops, Compliance.', work: function () { return waterWork(c, H, Y); } });
+      line: wt && wt.m3 != null ? 'Licence year from ' + D(wt.yearFrom) + ': the latest meter reading less the one at the start of the year.' + (wt.authorisedM3 ? ' Licence ' + N(wt.authorisedM3) + ' m³ a year.' : '') + tgt('water') : 'Meter readings and the licence live in Crops, Compliance.', work: function () { return waterWork(c, H, Y); } });
     return out;
   }
 
   /* ── workings ── */
-  function table(head, rows, numCols) { numCols = numCols || []; return '<div class="sus-scroll"><table class="sus-t"><tr>' + head.map(function (x, i) { return '<th' + (numCols.indexOf(i) >= 0 ? ' class="n"' : '') + '>' + e(x) + '</th>'; }).join('') + '</tr>' +
+  function table(head, rows, numCols) { numCols = numCols || []; return '<div class="sus-scroll"><table class="sus-t' + (head.length <= 2 ? ' sus-t2' : '') + '"><tr>' + head.map(function (x, i) { return '<th' + (numCols.indexOf(i) >= 0 ? ' class="n"' : '') + '>' + e(x) + '</th>'; }).join('') + '</tr>' +
     rows.map(function (r) { return '<tr' + (r._tot ? ' class="tot"' : '') + '>' + r.map(function (x, i) { return '<td' + (numCols.indexOf(i) >= 0 ? ' class="n"' : '') + '>' + (x && typeof x === 'object' && 'html' in x ? x.html : e(x)) + '</td>'; })   /* -440 (UX-06): an empty html cell printed [object Object] */.join('') + '</tr>'; }).join('') + '</table></div>'; }
   function H_(s) { return { html: s }; }
   function srcTable(fp) {
     var ks = Object.keys(fp.src).sort(function (a, b) { return fp.src[b] - fp.src[a]; });
-    var rows = ks.map(function (s) { return [s, N(fp.src[s], 1), Math.round(fp.src[s] / fp.total * 100) + '%', H_(fp.srcStatus[s] === 'estimate' ? est() : '<span class="sus-mini">Official factors</span>')]; });
+    var rows = ks.map(function (s) { return [s, N(fp.src[s], 1), Math.round(fp.src[s] / fp.total * 100) + '%', H_(fp.srcStatus[s] === 'estimate' ? est() : '<span class="sus-mini">Official factor</span>')]; });
     var t = ['Total', N(fp.total, 1), '100%', '']; t._tot = 1; rows.push(t);
     return table(['Source', 't CO₂e', 'Share', ''], rows, [1, 2]);
   }
   function carbonWork(c, H, Y) {
-    var fp = H.years[Y].fp; if (!(fp.total > 0)) return '<p class="sus-mini">Nothing to work out yet. ' + e(fp.missing.join('; ')) + '.</p>';
+    var fp = H.years[Y].fp; if (!(fp.total > 0)) return '<p class="sus-mini">Nothing to work out yet.</p>' + lst(fp.missing);
     var h = H.stored[Y] ? '<p class="sus-mini sus-warn">Your stored ' + Y + ' figure is ' + N(H.stored[Y].value) + ' t, made with ' + e(H.stored[Y].set) + '. With this year’s set it would be ' + N(fp.total) + ' t, as below. It changes only if you recalculate it.</p>' : '';
     h += srcTable(fp);
     h += '<p class="sus-mini">The full workings, line by line, are under Carbon; the factors and their sources under Jobs and sources.</p><button class="btn-sec sm" data-sh="tab" data-v="c">Open Carbon</button>';
@@ -289,17 +315,17 @@
   }
   function carbonTab(c, H, Y) {
     var R = H.years[Y], fp = R.fp, h = '';
-    if (H.firstYear) h += firstYearCard(H);
+    h += missCard(c, H, Y);
     h += '<div class="sus-card"><div class="sus-gh"><div><span class="sus-k">Carbon footprint, ' + Y + '</span><b class="sus-big">' + (fp.total > 0 ? N(fp.total) + ' t CO₂e' : 'Not worked out yet') + '</b>' + (R.perHa ? '<p class="sus-mini">' + N(R.perHa, 1) + ' t CO₂e per hectare over ' + N(R.ha, 1) + ' ha</p>' : '') + '</div>' +
       pill(fp.total > 0 ? (Object.keys(fp.srcStatus).some(function (s) { return fp.srcStatus[s] === 'estimate'; }) ? ['a', 'Includes estimates'] : ['g', 'From your records']) : ['n', 'Missing']) + '</div>';
     if (Y !== H.Y && H.stored[Y]) h += '<p class="sus-mini sus-warn">Shown below with this year’s set; your stored ' + Y + ' figure is ' + N(H.stored[Y].value) + ' t (' + e(H.stored[Y].set) + ').</p>';
     if (fp.total > 0) h += srcTable(fp);
     /* -440 (UX-23): the nitrous oxide method, the comparison method and the factor table are under Jobs and sources */
-    h += '<p class="sus-mini"><b>Scope.</b> ' + e(fp.scope) + '</p></div>';
-    if (fp.rows.length) h += '<div class="sus-card"><h3>Line by line</h3>' + table(['Source', 'What', 'Amount', 'Factor', 't CO₂e', ''], fp.rows.map(function (r) { return [r.src, r.what, N(r.qty, r.qty < 10 ? 2 : 0) + ' ' + r.unit, r.factor, N(r.t, 2), H_(r.status === 'estimate' || r.estimate ? est() : '<span class="sus-mini">Official factor</span>')]; }), [2, 4]) + '</div>';
+    h += '<details class="sus-det"><summary>What the footprint counts</summary><p class="sus-mini">' + e(fp.scope) + '</p></details></div>';   /* -473 (S5, X7): behind a tap */
+    if (fp.rows.length) h += '<div class="sus-card"><h3>Line by line</h3>' + table(['Source', 'What', 'Amount', 'Factor', 't CO₂e', ''], fp.rows.map(function (r) { return [r.src, r.what, N(r.qty, r.unit === 'head' ? 1 : r.qty < 10 ? 2 : 0) + ' ' + r.unit, H_(fWords(r.factor)), N(r.t, 2), H_(r.status === 'estimate' || r.estimate ? est() : '<span class="sus-mini">Official factor</span>')]; }), [2, 4]) + '</div>';
     var tags = fp.estimates.slice(); if (tags.length || fp.missing.length || fp.notCounted.length) {
-      h += '<div class="sus-card"><h3>What rests on estimates, and what is missing</h3>' + (tags.length ? '<p class="sus-est">' + est() + ' ' + e(tags.join('; ')) + '.</p>' : '') +
-        (fp.missing.length ? '<p class="sus-mini"><b>Missing:</b> ' + e(fp.missing.join('; ')) + '.</p>' : '') + (fp.notCounted.length ? '<p class="sus-mini"><b>Recorded but not counted:</b> ' + e(fp.notCounted.join('; ')) + '.</p>' : '') +
+      h += '<div class="sus-card"><h3>What rests on estimates, and what is missing</h3>' + (tags.length ? '<div class="sus-est">' + est() + lst(tags) + '</div>' : '') +   /* -473 (S5): short lists, not semicolon chains */
+        (fp.missing.length ? '<p class="sus-mini"><b>Missing</b></p>' + lst(fp.missing.map(function (m) { var i = m.indexOf(': '); return i > 0 ? cap(m.slice(0, i)) + ': ' + m.slice(i + 2) : m; })) : '') + (fp.notCounted.length ? '<p class="sus-mini"><b>Recorded but not counted</b></p>' + lst(fp.notCounted) : '') +
         /* -439-sus6 (source audit S14): a labelled assumption the farmer ticks, never a silent default */
         ((fp.asks || []).indexOf('fert-mfg') >= 0 || A().set().assumeAnMfg ? '<label class="sus-f sus-cb"><input type="checkbox" data-sh-change="anmfg"' + (A().set().assumeAnMfg ? ' checked' : '') + '><span>No checked manufacture figure for some products (ammonium sulphate, DAP, MAP, compounds): use ammonium nitrate’s (a labelled assumption)</span></label>' : '') + '</div>'; }
     h += '<div class="sus-card"><h3>Where the records are</h3><ul class="sus-ul"><li>Fertiliser and lime: Crops, Inputs (with the N% and the amount). <button class="sus-lnk" data-sh="go" data-v="crop">Open Crops</button></li><li>Fuel and electricity: the bills in Money (litres and kWh), or the fuel log. <button class="sus-lnk" data-sh="go" data-v="money">Open Money</button></li><li>Stock: Livestock, with stock away kept in and other people’s stock left out. <button class="sus-lnk" data-sh="go" data-v="livestock">Open Livestock</button></li></ul></div>';
@@ -308,7 +334,7 @@
   /* -440 (UX-23): the technical sources in one place (Jobs and sources), for the farmer's adviser */
   function sourcesCard(c, H, Y) {
     var fp = H.years[Y] && H.years[Y].fp; if (!fp) return '';
-    var h = '<div class="sus-card"><h3>Carbon: the factors and the method</h3><p class="sus-mini">' + e(setLine(H)) + '</p>';
+    var h = '<div class="sus-card"><h3>Carbon: the factors and the method</h3><p class="sus-mini">Factor set ' + e(H.set) + ' (DESNZ 2026, IPCC 2019 Refinement, UK GHG inventory 2026).</p>';   /* -473 (S5): the method is said once, below */
     h += '<p class="sus-mini"><b>Nitrous oxide method: ' + e(fp.method.label) + '</b>' + (fp.method.status === 'confirmed' ? '' : ' (not decided yet)') + '. ' + e(fp.method.note || '') + '</p>';
     var alt = altMethod(c, H, Y); if (alt) h += '<p class="sus-mini">For comparison only: with ' + e(alt.label) + ' the total would be ' + N(alt.total) + ' t' + (alt.status === 'pending' ? ' (that method is not decided yet)' : '') + '.</p>';
     if (fp.rows.length) h += '<details class="sus-det"><summary>The factors used, with their sources</summary>' + factorsTable(fp) + '</details>';
@@ -344,14 +370,15 @@
   }
   function energyWork(c, H, Y) {
     var R = H.years[Y], en = R.fp.energy, h = '';
-    h += table(['Line', 'Figure', 'From'], [['Electricity bought', N(en.gridKwh) + ' kWh', pl(R.elec.length, 'bill') + (R.elecNoKwh ? ', ' + R.elecNoKwh + ' without the kWh' : '')], ['Paid for it', R.elecGbp ? gbp(R.elecGbp) : '', 'as recorded in Money (no VAT worked out here)'],
-      ['Solar generated', N(en.solarKwh) + ' kWh', R.solar ? 'your readings' : 'none recorded'], ['Solar exported', N(en.exportKwh) + ' kWh', ''], ['Solar used on the farm', N(en.solarUsedKwh) + ' kWh', 'generated less exported'],
-      ['Share from your solar', en.solarShare != null ? Math.round(en.solarShare * 100) + '%' : '', 'solar used ÷ (solar used + bought)']].concat(Object.keys(en.fuel).map(function (f) { return [{ gas_oil: 'Red diesel', diesel: 'Road diesel', petrol: 'Petrol', kerosene: 'Heating oil', lpg: 'LPG' }[f] || f, N(en.fuel[f]) + ' litres', R.fuelFrom === 'log' ? 'the fuel log' : 'fuel bills']; })), [1]);
+    h += table(['Line', 'Figure', 'From'], [['Electricity bought', R.elec.length ? N(en.gridKwh) + ' kWh' : '–', R.elec.length ? pl(R.elec.length, 'bill') + (R.elecNoKwh ? ', ' + R.elecNoKwh + ' without the kWh' : '') : 'no bills yet'], ['Paid for it', R.elecGbp ? gbp(R.elecGbp) : '–', R.elecGbp ? 'as recorded in Money' : 'no bills yet'],
+      ['Solar generated', R.solar ? N(en.solarKwh) + ' kWh' : '–', R.solar ? 'your readings' : 'no readings yet'], ['Solar exported', R.solar ? N(en.exportKwh) + ' kWh' : '–', R.solar ? 'your readings' : 'no readings yet'], ['Solar used on the farm', R.solar ? N(en.solarUsedKwh) + ' kWh' : '–', 'generated less exported'],
+      ['Share from your solar', en.solarShare != null ? Math.round(en.solarShare * 100) + '%' : '–', en.solarShare != null ? 'solar used ÷ (solar used + bought)' : 'needs bills and solar readings']].concat(Object.keys(en.fuel).map(function (f) { return [{ gas_oil: 'Red diesel', diesel: 'Road diesel', petrol: 'Petrol', kerosene: 'Heating oil', lpg: 'LPG' }[f] || f, N(en.fuel[f]) + ' litres', R.fuelFrom === 'log' ? 'the fuel log' : 'fuel bills']; })), [1]);
     return h + '<button class="btn-sec sm" data-sh="tab" data-v="e">Open Energy</button>';
   }
   function waterWork(c, H, Y) {
     var wt = H.water[Y]; if (!wt || !wt.readings) return '<p class="sus-mini">No meter readings yet. They live in Crops, Compliance, with the licence.</p><button class="btn-sec sm" data-sh="go" data-v="crops">Open Crops, Compliance</button>';
-    return table(['Line', 'Figure'], [['Taken in ' + Y, wt.m3 == null ? 'Needs two readings' : N(wt.m3) + ' m³'], ['Licence', wt.authorisedM3 ? N(wt.authorisedM3) + ' m³ a year' : 'none recorded'], ['Share of the licence', wt.share != null ? Math.round(wt.share * 100) + '%' : ''],
+    /* -473 (S1): the licence year, and the two readings the figure is the difference of */
+    return table(['Line', 'Figure'], [['Licence year', D(wt.yearFrom) + ' to ' + D(wt.yearTo)], ['Used so far', wt.m3 == null ? 'Needs two readings' : N(wt.m3) + ' m³'], ['From', !wt.firstIn ? '–' : wt.startFromFirst ? N(wt.firstIn.m3) + ' m³ on ' + D(wt.firstIn.date) + ', the first reading of the year' : wt.firstIn.date === wt.yearFrom ? N(wt.firstIn.m3) + ' m³ on ' + D(wt.firstIn.date) : 'worked out for ' + D(wt.yearFrom) + ' from the readings either side'], ['To', wt.lastIn ? N(wt.lastIn.m3) + ' m³ on ' + D(wt.lastIn.date) : '–'], ['Licence', wt.authorisedM3 ? N(wt.authorisedM3) + ' m³ a year' : 'none recorded'], ['Share of the licence', wt.share != null ? Math.round(wt.share * 100) + '%' : ''],
       ['Busiest stretch', wt.peakPerDay != null ? N(wt.peakPerDay, 1) + ' m³ a day' : ''], ['The rule here', wt.rule && wt.rule.label ? (wt.rule.notifyLabel ? wt.rule.notifyLabel + '. ' : '') + wt.rule.label + (wt.rule.status === 'pending' ? ' (to confirm)' : '') : '']], [1]) +
       (wt.resets ? '<p class="sus-mini">' + pl(wt.resets, 'reading') + ' lower than the one before (a new meter?) not counted.</p>' : '') + '<button class="btn-sec sm" data-sh="tab" data-v="w">Open Water</button>';
   }
@@ -370,8 +397,8 @@
         if (vb != null) svg += '<rect x="' + L + '" y="' + (y0 + 1) + '" width="' + (vb / mx * iw).toFixed(1) + '" height="8" rx="3" fill="var(--br)"/>';
         svg += '<rect x="' + L + '" y="' + (y0 + 10) + '" width="' + Math.max(1, va / mx * iw).toFixed(1) + '" height="14" rx="4" fill="var(--gl)"/>';
         svg += '<text x="' + (L + va / mx * iw + 6).toFixed(1) + '" y="' + (y0 + 22) + '" font-size="12" font-weight="700" fill="var(--t1)">' + N(va) + ' t</text>'; });
-      h += '<svg viewBox="0 0 ' + Wd + ' ' + H0 + '" width="100%" role="img" aria-label="Carbon by source">' + svg + '</svg>';
-      h += '<p class="sus-mini">Green: ' + Y + '.' + (b && !H.firstYear ? ' Grey: ' + (Y - 1) + ', same factor set.' : '') + ' Total ' + N(a.total) + ' t.</p>';
+      h += '<svg viewBox="0 0 ' + Wd + ' ' + H0 + '" width="' + Wd + '" height="' + H0 + '" role="img" aria-label="Carbon by source">' + svg + '</svg>';
+      h += '<p class="sus-mini">' + (b && !H.firstYear ? 'Green bars are ' + Y + ', grey bars ' + (Y - 1) + ' with the same factor set. ' : '') + 'Total ' + N(a.total) + ' t CO₂e in ' + Y + '.</p>';   /* -473 (X5) */
       return h + '</div>';
     }
     var map = { n: 'nHa', e: 'solar', w: 'water', na: 'habitat' }, m = METRICS[map[k]], ys = [Y - 1, Y], vals = ys.map(function (y) { return H.val(map[k], y); });
@@ -381,20 +408,23 @@
     ys.forEach(function (y, i) { var v = vals[i], x = 120 + i * 220, hh = v == null ? 0 : v / mx2 * 140;
       s2 += v == null ? '<text x="' + (x + bw / 2) + '" y="150" text-anchor="middle" font-size="12" fill="var(--t3)">No figure</text>' : '<rect x="' + x + '" y="' + (170 - hh).toFixed(1) + '" width="' + bw + '" height="' + hh.toFixed(1) + '" rx="6" fill="' + (y === Y ? 'var(--gl)' : 'var(--br)') + '"/><text x="' + (x + bw / 2) + '" y="' + (164 - hh).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="var(--t1)">' + N(v, m.dp) + m.u + '</text>';
       s2 += '<text x="' + (x + bw / 2) + '" y="190" text-anchor="middle" font-size="12" fill="var(--t2)">' + y + '</text>'; });
-    return h + '<svg viewBox="0 0 ' + Wd + ' 200" width="100%" role="img" aria-label="' + e(m.n) + ' by year">' + s2 + '</svg>' + (k === 'na' ? '<p class="sus-mini">Habitat has no history yet: this year only.</p>' : '') + '</div>';
+    return h + '<svg viewBox="0 0 ' + Wd + ' 200" width="' + Wd + '" height="200" role="img" aria-label="' + e(m.n) + ' by year">' + s2 + '</svg>' + (k === 'na' ? '<p class="sus-mini">Habitat has no history yet: this year only.</p>' : '') + '</div>';
   }
 
   /* ── area tabs ── */
   function energyTab(c, H, Y) {
-    var R = H.years[Y], ap = A(), s = ap.S(), h = '<div class="sus-card"><h3>Energy, ' + Y + '</h3>' + energyWork(c, H, Y).replace(/<button[^>]*data-v="e"[^>]*>[^<]*<\/button>/, '') + '<p class="sus-mini">The £ figures are as the bills were recorded in Money. VAT on power is not worked out here: that question is with the accountant.</p></div>';
-    h += '<div class="sus-card"><h3>Electricity bills in ' + Y + '</h3>' + (R.elec.length ? table(['Date', 'Bill', '£ as recorded', 'kWh'], R.elec.map(function (b) { return [D(b.date), b.desc, gbp(b.amt), b.kwh ? N(b.kwh) : 'Missing']; }), [2, 3]) + '<p class="sus-mini">Add the kWh to a bill by editing it in Money (Quantity, unit kWh).</p>' : '<p class="sus-mini">No bills in the Electricity category yet. When you add one in Money, put the kWh from the bill in Quantity with the unit kWh.</p>') + '<button class="btn-sec sm" data-sh="go" data-v="money">Open Money</button></div>';
+    var R = H.years[Y], ap = A(), s = ap.S(), h = '<div class="sus-card"><h3>Energy, ' + Y + '</h3>' + energyWork(c, H, Y).replace(/<button[^>]*data-v="e"[^>]*>[^<]*<\/button>/, '') + '<p class="sus-mini">The £ figures are as the bills were recorded in Money.</p></div>';
+    h += '<div class="sus-card"><h3>Electricity bills in ' + Y + '</h3>' + (R.elec.length ? table(['Date', 'Bill', '£ as recorded', 'kWh'], R.elec.map(function (b) { return [D(b.date), b.desc, gbp(b.amt), b.kwh ? N(b.kwh) : 'Missing']; }), [2, 3]) + (R.elecNoKwh ? '<p class="sus-mini">Add the kWh to a bill by editing it in Money (Quantity, unit kWh).</p>' : '') : '<p class="sus-mini">No bills in the Electricity category yet. When you add one in Money, put the kWh from the bill in Quantity with the unit kWh.</p>') + '<button class="btn-sec sm" data-sh="go" data-v="money">Open Money</button></div>';
     var list = (s ? s.solar : []).slice().sort(function (a, b) { return a.period < b.period ? 1 : -1; });
     h += '<div class="sus-card" id="sus-solar"><h3>Solar generation</h3><p class="sus-mini">Read the total off the inverter or the generation meter: a whole year, or month by month. Bought electricity comes from the bills, not from here.</p>';
-    h += list.length ? table(['Period', 'Generated', 'Exported', ''], list.map(function (r) { return [r.period, N(r.genKwh) + ' kWh', r.expKwh != null ? N(r.expKwh) + ' kWh' : '', H_('<button class="sus-lnk" data-sh="sdel" data-v="' + e(r.id) + '">Remove</button>')]; }), [1, 2]) : '<p class="sus-mini">No readings yet.</p>';
+    /* -473 (S5): this year's readings; earlier ones behind a tap */
+    var srow = function (r) { return [r.period, N(r.genKwh) + ' kWh', r.expKwh != null ? N(r.expKwh) + ' kWh' : '', H_('<button class="sus-lnk" data-sh="sdel" data-v="' + e(r.id) + '">Remove</button>')]; }, sNow = list.filter(function (r) { return String(r.period).slice(0, 4) === String(Y); }), sOld = list.filter(function (r) { return String(r.period).slice(0, 4) !== String(Y); });
+    if (list.length && sNow.length) { h += table(['Period', 'Generated', 'Exported', ''], sNow.map(srow), [1, 2]) + (sOld.length ? '<details class="sus-det"><summary>Earlier readings (' + N(sOld.length) + ')</summary>' + table(['Period', 'Generated', 'Exported', ''], sOld.map(srow), [1, 2]) + '</details>' : ''); list = []; }
+    h += !list.length && (sNow.length || sOld.length) ? '' : list.length ? table(['Period', 'Generated', 'Exported', ''], list.map(function (r) { return [r.period, N(r.genKwh) + ' kWh', r.expKwh != null ? N(r.expKwh) + ' kWh' : '', H_('<button class="sus-lnk" data-sh="sdel" data-v="' + e(r.id) + '">Remove</button>')]; }), [1, 2]) : '<p class="sus-mini">No readings yet.</p>';
     if (_ui.sf) h += '<div class="sus-form"><div class="sus-row3"><label class="sus-f"><span>Year or month</span><input type="month" id="sus-s-mo"></label><label class="sus-f"><span>or the whole year</span><input type="number" id="sus-s-yr" min="2015" max="2100" placeholder="e.g. ' + Y + '"></label></div>' +
       '<div class="sus-row3"><label class="sus-f"><span>Generated, kWh</span><input type="number" min="0" step="1" id="sus-s-gen"></label><label class="sus-f"><span>Exported, kWh (optional)</span><input type="number" min="0" step="1" id="sus-s-exp"></label></div><div class="sus-bt"><button class="btn-pri sm" data-sh="ssave">Save</button><button class="btn-sec sm" data-sh="scancel">Cancel</button></div></div>';
     else h += '<div class="sus-bt"><button class="btn-sec sm" data-sh="sopen">Add a solar reading</button></div>';
-    h += '</div><div class="sus-card"><h3>Fuel in ' + Y + '</h3>' + (R.fuel.length ? table(['Date', 'Bill', 'Fuel', 'Litres'], R.fuel.map(function (f) { return [D(f.date), f.desc, { gas_oil: 'Red diesel', diesel: 'Road diesel', petrol: 'Petrol', kerosene: 'Heating oil', lpg: 'LPG' }[f.fuel] + (f.assumed ? ' (assumed)' : ''), N(f.litres)]; }), [3]) :
+    h += '</div><div class="sus-card"><h3>Fuel in ' + Y + '</h3>' + (R.fuel.length ? table(['Date', 'Bill', 'Fuel', 'Litres'], R.fuel.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).map(function (f) { return [D(f.date), f.desc, { gas_oil: 'Red diesel', diesel: 'Road diesel', petrol: 'Petrol', kerosene: 'Heating oil', lpg: 'LPG' }[f.fuel] + (f.assumed ? ' (assumed)' : ''), N(f.litres)]; }), [3]) :
       (R.fuelLog ? '<p class="sus-mini">No litres on the fuel bills, so the fuel log is used: ' + N(R.fuelLog) + ' litres issued to machines.</p>' : '<p class="sus-mini">No litres yet. Put the litres on fuel bills in Money (Quantity, unit litre), or log fuel used in the fuel log.</p>')) + '</div>';
     return h;
   }
@@ -403,7 +433,9 @@
     var h = '<div class="sus-card"><h3>Water, ' + Y + '</h3>' + waterWork(c, H, Y).replace(/<button[^>]*data-v="w"[^>]*>[^<]*<\/button>/, '') + '<p class="sus-mini">The readings and the licence (' + e(H.waterLicence || 'no number recorded') + ') are one record, kept with Crops, Compliance. Add a reading here or there; nothing is logged twice.</p>' +
       /* -440 (UX-42): a dairy or pig farm with a borehole adds its meter reading here, without going into Crops */
       '<div class="sus-row3"><label class="sus-f"><span>Reading date</span><input type="date" id="cwr-date" max="' + e(c.today) + '"></label><label class="sus-f"><span>Meter reading, m³</span><input type="number" min="0" id="cwr-m3"></label></div><div class="sus-bt"><button class="btn-sec sm" data-sh="wadd">Add the reading</button>' + (W.entOn && !W.entOn('crops') ? '' : '<button class="sus-lnk" data-sh="go" data-v="crops">The licence, in Crops</button>') + '</div></div>';
-    if (rs.length) h += '<div class="sus-card"><h3>Meter readings</h3>' + table(['Date', 'Reading'], rs.slice(0, 24).map(function (r) { return [D(r.date), N(r.m3) + ' m³']; }), [1]) + '</div>';
+    /* -473 (S5): this licence year's readings; earlier ones behind a tap */
+    var wrow = function (r) { return [D(r.date), N(r.m3) + ' m³']; }, yf = wt && wt.yearFrom, rNow = yf ? rs.filter(function (r) { return r.date >= yf; }) : rs, rOld = yf ? rs.filter(function (r) { return r.date < yf; }) : [];
+    if (rs.length) h += '<div class="sus-card"><h3>Meter readings</h3>' + (rNow.length ? table(['Date', 'Reading'], rNow.map(wrow), [1]) : '') + (rOld.length ? '<details class="sus-det"' + (rNow.length ? '' : ' open') + '><summary>Earlier readings (' + N(rOld.length) + ')</summary>' + table(['Date', 'Reading'], rOld.slice(0, 36).map(wrow), [1]) + '</details>' : '') + '</div>';
     return h;
   }
   function habUnsure(x) { return !!(x && Array.isArray(x.history) && x.history.some(function (y) { return y && y.unsure === true; })); }
@@ -436,13 +468,13 @@
     var ap = A(), st = ap.set(), T = st.targets || {}, items = T.items || {}, Y = H.Y, by = H.baselineYear, years = [Y - 3, Y - 2, Y - 1].filter(function (y) { return H.years[y] && H.years[y].hasRecords; }).concat([Y]);
     if (by && years.indexOf(by) < 0) years.unshift(by);
     var h = '<div class="sus-card"><h3>Baseline and targets</h3><p class="sus-mini">Nothing is set for you. Pick the year to measure from, then set only the targets you want. Progress is worked out against a straight line from the baseline to the target year, and every year is worked out the same way, so they compare like for like.</p>';
-    h += '<div class="sus-q"><span class="sus-ql">Baseline year</span><div class="sus-seg" role="group" aria-label="Baseline year">' + years.map(function (y) { var o = by === y; return '<button type="button" data-sh="base" data-v="' + y + '" class="' + (o ? 'on' : '') + '" aria-pressed="' + o + '">' + y + '</button>'; }).join('') + '</div>' + (by ? '' : '<p class="sus-mini">Not chosen yet.</p>') + '</div>';
+    h += '<div class="sus-q"><span class="sus-ql">Baseline year</span><div class="sus-seg" role="group" aria-label="Baseline year">' + years.map(function (y) { var o = by === y; return '<button type="button" data-sh="base" data-v="' + y + '" class="' + (o ? 'on' : '') + '" aria-pressed="' + o + '">' + y + '</button>'; }).join('') + '</div></div>';
     if (years.length === 1) h += '<p class="sus-mini">Your first year with records is ' + Y + ', so it is the only baseline you can choose.</p>';
     if (by && by < Y) { var Rb = H.years[by]; h += '<p class="sus-mini">' + by + ': ' + (Rb && Rb.hasRecords && Rb.fp.total > 0 ? N(Rb.fp.total) + ' t CO₂e' : 'no records for ' + by + ', so no figure') + '.</p>'; }
     h += '</div><div class="sus-card"><h3>Targets</h3>';
     var rows = Object.keys(METRICS).filter(function (k) { return k !== 'carbonHa'; }).map(function (k) {
       var m = METRICS[k], t = items[k], p = H.targets.filter(function (x) { return x.k === k; })[0], now = H.val(k, Y);
-      return '<div class="sus-trow"><div><b>' + e(m.n) + '</b><p class="sus-mini">Now: ' + (now == null ? 'no figure yet' : N(now, m.dp) + m.u) + (t ? '. Target ' + N(t.v, m.dp) + m.u + ' by ' + e(t.by) + ', set ' + e(D(t.setOn)) : '') + '</p>' +
+      return '<div class="sus-trow"><div><b>' + e(m.n) + '</b><p class="sus-mini">' + (p ? 'Set by you on ' + e(D(t.setOn)) + '.' : 'Now: ' + (now == null ? 'no figure yet' : N(now, m.dp) + m.u) + (t ? '. Target ' + N(t.v, m.dp) + m.u + ' by ' + e(t.by) + ', set ' + e(D(t.setOn)) : '')) + '</p>' +   /* -473 (S5): the status line says the figures once */
         (k === 'habitat' && H.hab && H.hab.hedgeM ? '<p class="sus-mini">Hedges count by length, not area, so the ' + N(H.hab.hedgeM / 1000, 1) + ' km of hedge is not in this share.</p>' : '')   /* -440 (UX-41) */ + (p ? '<p class="sus-mini">' + pill(p.p.status === 'met' || p.p.status === 'on' ? ['g', p.p.word] : p.p.status === 'behind' ? ['a', p.p.word] : ['n', p.p.word]) + ' ' + e(p.p.words) + '</p>' : '') + '</div>' +
         '<div class="sus-tset"><label class="sus-f"><span>Target' + (m.u ? ' (' + m.u.trim() + ')' : '') + '</span><input type="number" step="any" min="0" id="sus-t-v-' + k + '" value="' + (t ? e(t.v) : '') + '"></label><label class="sus-f"><span>By</span><input type="number" min="' + (Y + 1) + '" max="2060" id="sus-t-by-' + k + '" value="' + (t ? e(t.by) : '') + '" placeholder="year"></label>' +
         '<button class="btn-sec sm" data-sh="tset" data-v="' + k + '">' + (t ? 'Change' : 'Set') + '</button>' + (t ? '<button class="sus-lnk" data-sh="tdel" data-v="' + k + '">Remove</button>' : '') + '</div></div>';
@@ -597,7 +629,21 @@
       '.sus-tbtn{text-align:left;cursor:pointer;font:inherit;color:inherit}.sus-tbtn.on{box-shadow:0 0 0 2px var(--gl) inset}.sus-tbtn:focus-visible{outline:2px solid var(--gm);outline-offset:2px}' +
       '.sus-h{font-size:13px;font-weight:800;color:var(--t2);margin:18px 0 10px;text-transform:uppercase;letter-spacing:.04em}.sus-chart svg{display:block;max-width:100%;height:auto}' +
       '.sus-trow{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid var(--br2)}.sus-trow:first-of-type{border-top:0}.sus-tset{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.sus-tset input{width:110px}' +
-      '@media (max-width:640px){.sus-trow{flex-direction:column}.sus-tabs{display:flex;overflow-x:auto;flex-wrap:nowrap}}';
+      '@media (max-width:640px){.sus-trow{flex-direction:column}.sus-tabs{display:flex;overflow-x:auto;flex-wrap:nowrap}}' +
+      /* -473 (S2 + S5, owner picks 7 Dec 2026): status words are a coloured dot and the word, never a boxed pill; one headline per card;
+         the six tiles 3 x 2; jobs' buttons in a fixed grid; inputs and their button the same height; nothing under the + button */
+      '.sus-st.sus-st{display:inline-flex;align-items:center;gap:6px;background:none;padding:0;border-radius:0;font-size:12.5px;font-weight:700;line-height:1.4;white-space:normal}' +
+      '.sus-st.sus-st::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}.sus-st.g{color:var(--gd)}.sus-st.a{color:#8A5A00}.sus-st.r{color:#A4281B}.sus-st.n{color:var(--t3)}.sus-st[hidden]{display:none!important}' +
+      '.sus-tag.sus-tag{display:inline-flex;align-items:center;gap:6px;background:none;padding:0;border-radius:0;color:#8A5A00;font-size:12px;font-weight:700}.sus-tag.sus-tag::before{content:"";width:8px;height:8px;border-radius:50%;background:#D99A1E;flex:none}' +
+      '.sus-kind.sus-kind{display:inline-flex;align-items:center;gap:6px;background:none;padding:0;border-radius:0;font-size:11.5px;font-weight:800}.sus-kind.sus-kind::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}.sus-kind.law{color:#A4281B}.sus-kind.set{color:#1D4ED8}.sus-kind.sus-blk{display:flex}' +
+      '.sus-est.sus-est{margin-top:10px}.sus-est .sus-ul{margin-top:4px}.sus-i{color:var(--t3);cursor:help;font-size:12px;margin-left:2px}.sus-wl{margin:0 0 10px}' +
+      '.sus-six{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}.sus-six .sus-tile{min-height:128px;gap:8px}.sus-six .sus-big{font-size:20px}.sus-six .sus-lnk{margin-top:auto}' +
+      '.sus-today .sus-gh{align-items:center}.sus-jl{margin-top:10px;max-width:680px}.sus-jr{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--br2)}.sus-jt.sus-jt{font-size:14px;text-align:left;text-decoration:none;color:var(--t1)}.sus-jt:hover{text-decoration:underline}.sus-today>.sus-lnk{margin-top:8px}' +
+      '.sus-miss{border-color:var(--am);background:var(--ap)}.sus-miss .sus-ul{margin-top:6px;color:#5C3D00}' +
+      '.sus-job.sus-job{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}.sus-ja.sus-ja{display:grid;grid-template-columns:84px 136px 76px;gap:6px;justify-content:end;align-content:start}.sus-ja .sj1{grid-column:1;grid-row:1}.sus-ja .sj2{grid-column:2;grid-row:1}.sus-ja .sj3{grid-column:3;grid-row:1}.sus-ja .btn-sec{width:100%;justify-content:center;text-align:center;white-space:nowrap}.sus-ja .sus-rechk{grid-column:1/-1}' +
+      '.sus-tset.sus-tset{display:grid;grid-template-columns:120px 96px 84px 64px;gap:8px;align-items:end;flex:none}.sus-tset input{width:100%!important;margin:0!important}.sus-tset .btn-sec{margin:0!important}.sus-tset>label{margin:0!important}.sus-tset .sus-lnk{justify-self:start;padding-bottom:10px}.sus-tset input{height:38px;box-sizing:border-box}.sus-tset .btn-sec{height:38px;padding:0 16px;box-sizing:border-box}' +
+      '#sus-yearslot{display:inline-flex}#sus-yearslot:empty{display:none}.sus-yseg button{min-width:58px}.sus-t2{max-width:560px}.sus-t.sus-t td{white-space:normal}.sus-t.sus-t td.n{white-space:nowrap}.sus-t td .sus-lnk+.sus-lnk,.sus-t td .sus-chip+.sus-lnk{margin-left:14px}#pg-sustain{padding-bottom:88px}' +
+      '@media (max-width:1100px){.sus-six{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:640px){.sus-six{grid-template-columns:1fr}.sus-job.sus-job{grid-template-columns:1fr}.sus-ja.sus-ja{justify-content:start}.sus-tset.sus-tset{grid-template-columns:1fr 1fr}}';
     var stl = document.createElement('style'); stl.id = 'sus-health-css'; stl.textContent = css; (document.head || document.documentElement).appendChild(stl);
   } catch (er) {}
 

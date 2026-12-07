@@ -647,6 +647,7 @@
     if (k !== 'N' && !o.size && has(/^suckler_/)) est.push('suckler size not answered, so the higher figure');
     if (k !== 'N' && !o.eweSize && has(/^ewe_/)) est.push('ewe size not answered, so the higher figure');
     if (k !== 'N' && !o.yieldBand && has(/^dairy_(lt|60|gt)/)) est.push('milk yield not answered, so the higher figure');
+    res.notes = (k !== 'N' && o.yieldFromHerd && has(/^dairy_(lt|60|gt)/)) ? ['milk yield from your herd’s own record (' + Math.round(o.yieldFromHerd).toLocaleString('en-GB') + ' litres a cow a year)'] : [];   /* -473 (S6): a record, not an estimate */
     if (st.estimate.lambsAtFoot) est.push('lambs at foot from your lambs reared per ewe, counted from lambing to 6 months old');
     if (st.estimate.lambsAsk) { est.push('lambs at foot not counted until you say how many lambs you rear per ewe'); asks.push({ what: 'lambsPerEwe' }); }
     res.monthly = monthly; res.average = avg; res.sources = st.sources; res.exceptions = st.exceptions; res.records = st.records;
@@ -1279,8 +1280,9 @@
     var sh = inp.sheep;
     if (sh && !sh.filed && sh.dates && sh.dates.daysToCount <= 45) {
       add({ local_id: 'sheep-return:' + sh.dates.year, rule_id: 'sheep-return', kind: 'law', area: 'livestock', title: k === 'N' ? 'Sheep inventory' : 'Sheep and goat inventory',
-        why: 'Count ' + (sh.dates.countFrom === sh.dates.countTo ? 'on ' + D(sh.dates.countFrom) : 'between ' + D(sh.dates.countFrom) + ' and ' + D(sh.dates.countTo)) + ', return by ' + D(sh.dates.dueBy) + ' through ' + sh.dates.route + '. We don’t send it for you.',
-        due: sh.dates.state === 'upcoming' || sh.dates.state === 'count' ? sh.dates.countFrom : sh.dates.dueBy, cta: 'return', shared: 'attn-inventory', state: sh.dates.state });
+        why: 'Count ' + (sh.dates.countFrom === sh.dates.countTo ? 'on ' + D(sh.dates.countFrom) : 'between ' + D(sh.dates.countFrom) + ' and ' + D(sh.dates.countTo)) + ', return by ' + D(sh.dates.dueBy) + ' through ' + sh.dates.route + '. We don’t send it for you.' +
+          (sh.dates.stillAccepted ? ' Late, but still accepted until ' + D(sh.dates.acceptedUntil) + '.' : ''),   /* -473 (S6, audit P3-3): ScotEID takes it to 30 Jan */
+        due: sh.dates.state === 'upcoming' || sh.dates.state === 'count' ? sh.dates.countFrom : sh.dates.stillAccepted ? sh.dates.acceptedUntil : sh.dates.dueBy, late: !!sh.dates.stillAccepted, cta: 'return', shared: 'attn-inventory', state: sh.dates.state });
     }
     /* -439-sus6: NI goats have their own inventory, due 5 January (DAERA goat quick guide, May 2026) */
     var gt = inp.goats;
@@ -1648,6 +1650,7 @@
       if (!f || f.cultivated === false) return;
       var last = (tests || []).filter(function (t) { return t && String(t.land) === String(f.id) && isoOk(t.sampled_on) && t.sampled_on <= today; }).map(function (t) { return t.sampled_on; }).sort().slice(-1)[0] || null;
       var dueOn = last ? (+last.slice(0, 4) + V.every_years) + last.slice(4) : null;
+      if (dueOn && dueOn.slice(5) === '02-29') { var dy = +dueOn.slice(0, 4); if (!(dy % 4 === 0 && (dy % 100 !== 0 || dy % 400 === 0))) dueOn = dy + '-02-28'; }   /* -473 (S6, audit P3-1): a 29 Feb test falls due on 28 Feb in a year without one */
       var st = !last ? 'missing' : dueOn <= today ? 'due' : daysBetween(today, dueOn) <= 90 ? 'soon' : 'ok';
       if (st === 'missing') out.missing++; if (st === 'due') out.due++;
       out.fields.push({ id: f.id, name: f.name || '', last: last, dueOn: dueOn, state: st });
@@ -1923,8 +1926,9 @@
        the year not housed, the rest through the store the farmer named (slurry or FYM), then spread */
     var storeOf = function (g, h, dairy) {        /* N losses, EF3 and methane for one housing group's store */
       var sys = h && (h.system === 'slurry' || h.system === 'fym' || h.system === 'both') ? h.system : null, crust = h && /^(crust|none|cover)$/.test(h.crust || '') ? h.crust : null;
-      var pct = sys === 'both' ? num(h.slurryPct) : null; if (sys === 'both' && !(pct >= 0 && pct <= 100)) { sys = 'fym'; tag('slurry share of the manure not answered, so it is counted as FYM'); ask('system:' + g); }
-      if (!sys) { tag('how the housed manure is kept (' + g + ') not answered, so it is counted as farmyard manure in a heap (slurry would be about 10 times the methane)'); ask('system:' + g); sys = 'fym'; }
+      var pct = sys === 'both' ? num(h.slurryPct) : null; if (sys === 'both' && !(pct >= 0 && pct <= 100)) { sys = 'slurry'; tag('slurry share of the manure not answered, so all of it is counted as slurry, as the store check does'); ask('system:' + g); }
+      /* -473 (S6, audit P2-7): unanswered is slurry here too, as the store check counts it: one answer, the cautious side (slurry gives the higher methane) */
+      if (!sys) { tag('how the housed manure is kept (' + g + ') not answered, so it is counted as slurry, the higher figure, as the store check does'); ask('system:' + g); sys = 'slurry'; }
       var sh = sys === 'slurry' ? 1 : sys === 'both' ? pct / 100 : 0;
       /* -440 (R9, checked): with these factors a crusted store gives the HIGHEST figure of the three answers (the methane factor is the
          same; a crust adds direct nitrous oxide and keeps more N for spreading), so unanswered is counted as crusted: the cautious case */
@@ -2063,7 +2067,12 @@
     inp = inp || {}; var y = num(inp.year), k = nationKey(inp.nation), A = k && law && law.nations && law.nations[k] ? law.nations[k].abstraction : null;
     var rs = (inp.readings || []).filter(function (r) { return r && isoOk(r.date) && num(r.m3) !== null && num(r.m3) >= 0; }).map(function (r) { return { date: r.date, m3: num(r.m3) }; })
       .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
-    var used = 0, peak = 0, resets = 0, gaps = 0, s = y + '-01-01', e = y + '-12-31';
+    /* -473 (S1, owner pick a): one rule everywhere: used = the latest reading less the reading at the start of the licence year
+       (interpolated between the readings either side; a meter that goes back is a new meter, its drop not counted). The licence
+       year is set per licence (GOV.UK: returns "due before 28 April and 28 November, depending on the terms of your licence");
+       yearStart 'MM-DD', the calendar year when not given. With no reading on or before the start, the first reading of the year is the start (said). */
+    var ys = /^\d{2}-\d{2}$/.test(String(inp.yearStart || '')) ? inp.yearStart : '01-01';
+    var used = 0, peak = 0, resets = 0, gaps = 0, s = y + '-' + ys, e = addDays((y + 1) + '-' + ys, -1);
     for (var i = 1; i < rs.length; i++) {
       var a = rs[i - 1], b = rs[i], d = b.m3 - a.m3, days = daysBetween(a.date, b.date); if (days <= 0) continue;
       if (d < 0) { resets++; continue; }
@@ -2072,7 +2081,10 @@
     }
     var auth = num(inp.authorisedM3), inYear = rs.filter(function (r) { return r.date >= s && r.date <= e; }).length;
     var rule = A ? { licenceOver: A.licence_over ? A.licence_over.value : null, notifyOver: A.notify_over ? A.notify_over.value : null, label: A.licence_over ? A.licence_over.label : null, notifyLabel: A.notify_over ? A.notify_over.label : null, cite: cite(A.licence_over), status: A.licence_over ? A.licence_over.status : null } : null;
-    return { year: y, m3: rs.length >= 2 ? used : null, readings: rs.length, readingsInYear: inYear, peakPerDay: rs.length >= 2 ? peak : null, resets: resets,
+    var inW = rs.filter(function (r) { return r.date >= s && r.date <= e; }), before = rs.filter(function (r) { return r.date <= s; });
+    var startFromFirst = !before.length && inW.length > 0;
+    return { year: y, yearFrom: s, yearTo: e, startFromFirst: startFromFirst, firstIn: inW.length ? inW[0] : null, lastIn: inW.length ? inW[inW.length - 1] : null,
+             m3: rs.length >= 2 && inW.length ? used : null, readings: rs.length, readingsInYear: inYear, peakPerDay: rs.length >= 2 ? peak : null, resets: resets,
              authorisedM3: auth > 0 ? auth : null, share: auth > 0 && rs.length >= 2 ? used / auth : null, rule: rule,
              overLicenceLine: rule && rule.licenceOver != null && peak > rule.licenceOver };
   }
@@ -2125,6 +2137,9 @@
     var met = lo ? n <= t : n >= t;
     var frac = Math.max(0, Math.min(1, (ny - by) / (ty - by))), expect = b + (t - b) * frac;
     var on = lo ? n <= expect + 1e-9 : n >= expect - 1e-9;
+    /* -473: a running total for a year not finished yet (carbon, N, power, water: they only go up) can show it is already behind,
+       never that it is met or on track - 20 days of January read "Met" against a whole year's target */
+    if (inp.partYear && inp.cumulative && lo && (met || on)) return { status: 'sofar', word: 'Year so far', words: 'So far in ' + ny + ': ' + f(n) + ' (the year is not over). Target ' + f(t) + ' by ' + ty + '; the straight line to it is about ' + f(expect) + ' for ' + ny + ' as a whole.', expectedNow: expect, changePct: null };
     var ch = b ? (n - b) / Math.abs(b) * 100 : null, chw = ch === null ? '' : (Math.abs(ch) < 0.5 ? 'about the same as' : (Math.round(Math.abs(ch)) + '% ' + (ch < 0 ? 'lower than' : 'higher than')));
     var words = 'Now ' + f(n) + ', ' + (chw ? chw + ' the baseline ' + by + ' (' + f(b) + ')' : 'baseline ' + by + ' ' + f(b)) + '. Target ' + f(t) + ' by ' + ty + '. ';
     if (met) words += 'The target is met already.';
