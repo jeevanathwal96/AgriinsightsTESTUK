@@ -7,7 +7,7 @@
 
 <meta name="description" content="AgriInsights UK — making farm finances simple for UK farmers. Track costs, plan your season, stay ready for Making Tax Digital and keep your farm records straight."/>
 <meta name="theme-color" content="#1B4332"/>
-<meta name="ai-build" content="uk-2026-12-15-475"/>
+<meta name="ai-build" content="uk-2026-12-15-476"/>
 <meta name="color-scheme" content="light"/>
 <meta property="og:title" content="AgriInsights — Making Farm Finances Simple"/>
 <meta property="og:description" content="The farm finance app built for UK farmers. Track every pound, plan your season, stay MTD-ready — all in one place."/>
@@ -864,6 +864,13 @@ small{font-size:12px}
 .form-sh{font-size:13px;color:var(--t3);margin-bottom:18px}
 .form-step{font-size:13px;font-weight:700;color:var(--t1);margin-bottom:10px}
 .fg2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+
+.ai-ded-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 12px;margin-bottom:10px;align-items:end}
+.ai-ded-row>label{grid-column:1;grid-row:1;margin:0}.ai-ded-row>input,.ai-ded-row>select{grid-column:1;grid-row:2}
+.ai-ded-vat{grid-column:2;grid-row:1/3;display:flex;flex-direction:column;gap:4px}.ai-ded-vat label{margin:0}
+.ai-ded-novat{font-size:12px;color:var(--t3);line-height:1.4;justify-content:flex-end;padding-bottom:8px}
+#ai-ded.novat .ai-ded-vat{display:none}
+@media (max-width:560px){.ai-ded-row{grid-template-columns:1fr}.ai-ded-vat{grid-column:1;grid-row:auto}}
 
 .fg1{margin-bottom:12px}
 .fg3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px}
@@ -5680,6 +5687,21 @@ body.no-livestock .tours-menu-item.ent-livestock{display:none}
 .cau-mh span{font-size:12.5px;font-weight:600;color:var(--t3)}
 .cau-row{display:grid;grid-template-columns:44px 42px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--br2)}
 .cau-row:last-child{border-bottom:0}
+.cau-row[role=button]{cursor:pointer;transition:background .12s}.cau-row[role=button]:hover{background:var(--gb)}.cau-row[role=button]:focus-visible{outline:2px solid var(--gm);outline-offset:-2px}
+.cau-end{display:flex;align-items:center;gap:10px;justify-self:end}.cau-go{font-size:22px;line-height:1;color:var(--t4);font-weight:400}
+.car-h{display:flex;gap:12px;align-items:flex-start}.car-ic{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}
+.car-area{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}.car-law{font-size:12px;color:var(--t3);margin-top:2px;line-height:1.4}
+.car-t{font-size:18px;font-weight:800;line-height:1.25;margin-top:10px}.car-when{font-size:13px;color:var(--t3);margin-top:3px}
+.car-sec{margin-top:18px}.car-sec h4{margin:0 0 8px;font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--t3)}
+.car-kv{display:grid;grid-template-columns:minmax(120px,40%) 1fr;border:1px solid var(--br2);border-radius:12px;overflow:hidden}
+.car-kv>div{padding:8px 12px;font-size:13px;border-top:1px solid var(--br2);line-height:1.4}.car-kv>div:nth-child(-n+2){border-top:0}
+.car-kv .k{color:var(--t3);background:var(--bg)}.car-kv .v{font-weight:600;overflow-wrap:anywhere}
+.car-files{display:flex;flex-wrap:wrap;gap:10px}.car-file{display:flex;flex-direction:column;gap:6px;width:112px;border:1px solid var(--br2);border-radius:10px;padding:6px;background:#fff;cursor:pointer;font:inherit;text-align:left}
+.car-file:hover{border-color:var(--gm)}.car-file .th{height:84px;border-radius:7px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:28px;overflow:hidden}.car-file .th img{width:100%;height:100%;object-fit:cover}
+.car-file .nm{font-size:11.5px;font-weight:600;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.car-link{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--br2);border-radius:10px;padding:10px 12px;font-size:13px;margin-top:8px;background:#fff;cursor:pointer;width:100%;font:inherit;text-align:left}
+.car-link:hover{border-color:var(--gm)}.car-link b{font-weight:700}.car-link .s{font-size:12px;color:var(--t3)}
+.car-none{font-size:13px;color:var(--t3);background:var(--bg);border-radius:10px;padding:10px 12px;line-height:1.45}
 .cau-day{display:flex;flex-direction:column;align-items:center;line-height:1.05}
 .cau-day b{font-size:20px;font-weight:800;color:var(--t1)}
 .cau-day span{font-size:11px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.06em}
@@ -9648,10 +9670,14 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
           <input id="ai-amt" type="number" placeholder="0" style="font-size:15px;font-weight:700" oninput="updateSaleSummary()"/>
           <div id="ai-amt-hint" style="font-size:12px;color:var(--t3);margin-top:3px"></div>
         </div>
-        <details id="ai-ded" style="margin-bottom:12px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--gd)">Deductions on this statement (optional)</summary>
-          <div style="font-size:12px;color:var(--t3);margin:4px 0 8px">For a mart, packhouse or buyer’s statement: put the full sale value above, and what they took off here. Each is saved as its own cost, so turnover is the full value and the costs (and their VAT) are not lost.</div>
-          <div class="fg2"><div><label>Levy (£)</label><input id="ai-ded-levy" type="number" placeholder="0" step="0.01"/></div><div><label>Haulage (£)</label><input id="ai-ded-haul" type="number" placeholder="0" step="0.01"/></div></div>
-          <div class="fg2"><div><label>Commission (£)</label><input id="ai-ded-comm" type="number" placeholder="0" step="0.01"/></div><div><label>Other (£)</label><input id="ai-ded-oth" type="number" placeholder="0" step="0.01"/></div></div>
+        <details id="ai-ded" style="margin-bottom:12px" ontoggle="aiDedSync()"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--gd)">Deductions on this statement (optional)</summary>
+          <div style="font-size:12px;color:var(--t3);margin:4px 0 8px">For a mart, milk buyer or packhouse statement: put the full sale value above, and what they took off here. Each is saved as its own cost, linked to this sale.</div>
+          <div class="ai-ded-row"><label for="ai-ded-comm">Commission (£)</label><input id="ai-ded-comm" type="number" placeholder="0" step="0.01" oninput="aiDedAuto('comm')"/><div class="ai-ded-vat"><label for="ai-ded-comm-vat">VAT on it (£)</label><input id="ai-ded-comm-vat" type="number" placeholder="0" step="0.01" oninput="aiDedVatTyped(this)"/></div></div>
+          <div class="ai-ded-row"><label for="ai-ded-levy">Levy (£)</label><input id="ai-ded-levy" type="number" placeholder="0" step="0.01" oninput="aiDedSync()"/><div class="ai-ded-vat ai-ded-novat">No VAT: the AHDB levy is outside the scope</div></div>
+          <div class="ai-ded-row"><label for="ai-ded-haul">Haulage (£)</label><input id="ai-ded-haul" type="number" placeholder="0" step="0.01" oninput="aiDedAuto('haul')"/><div class="ai-ded-vat"><label for="ai-ded-haul-vat">VAT on it (£)</label><input id="ai-ded-haul-vat" type="number" placeholder="0" step="0.01" oninput="aiDedVatTyped(this)"/></div></div>
+          <div class="ai-ded-row"><label for="ai-ded-oth">Other (£)</label><input id="ai-ded-oth" type="number" placeholder="0" step="0.01" oninput="aiDedAuto('oth')"/><div class="ai-ded-vat"><label for="ai-ded-oth-vat">VAT on it (£)</label><input id="ai-ded-oth-vat" type="number" placeholder="0" step="0.01" oninput="aiDedVatTyped(this)"/></div></div>
+          <div class="ai-ded-row" id="ai-ded-oth-row"><label for="ai-ded-oth-what">What was the other one?</label><select id="ai-ded-oth-what" onchange="aiDedAuto('oth')"><option value="member">Membership or subscription</option><option value="retain" data-cat="Co-op capital">Co-op capital retention</option><option value="store">Storage, handling or grading</option><option value="insure">Insurance</option><option value="other">Something else</option></select></div>
+          <div id="ai-ded-hint" style="font-size:12px;color:var(--t3);margin-top:2px;line-height:1.5"></div>
         </details>
         <div id="ai-let-row" style="display:none;margin-bottom:12px"><label>Is it let for a year or more?</label><select id="ai-let-long" onchange="sa103RenderIncome()"><option value="">Choose…</option><option value="no">No - a grazing licence or a let of under a year (farm income)</option><option value="yes">Yes - a year or more, an FBT, a wayleave, a mast, or a holiday let (property income)</option></select><div style="font-size:12px;color:var(--t3);margin-top:3px">A let of a year or more is property income on your SA105, not farm profit (HMRC BIM55060). A grazing licence under a year stays farm income (BIM55065).</div></div>
         <div id="ai-shop-row" style="display:none;margin-bottom:12px"><label for="ai-shop-std">Of which at 20% (£)</label><input id="ai-shop-std" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" oninput="updateSaleSummary()"/><div style="font-size:12px;color:var(--t3);margin-top:3px;line-height:1.5">The part of the takings from hot food and the café, sweets and chocolate biscuits, crisps and roasted nuts, ice cream, soft drinks and juices, alcohol, and goods that are not food (gifts, compost). Most other food is zero-rated (VAT Notice 701/14). Two lines are saved: the zero-rated part and the 20% part.</div></div>
@@ -12563,7 +12589,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
         </div>
         <div id="set-vatcat-wrap" style="display:none;margin-top:12px">
           <label>How often you file VAT <span style="font-weight:600;color:var(--t4)">— your VAT category</span> <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="About VAT categories">i</button><span class="set-pop"><b>How often HMRC wants your VAT return.</b> It's on your VAT registration certificate. Most businesses file quarterly on one of three staggers; many farms choose monthly instead, because zero-rated sales and standard-rated inputs usually mean HMRC owes you a repayment every period.<span class="set-catrow"><b>Quarterly</b><span>Three staggers</span></span><span class="set-catrow"><b>Monthly</b><span>Faster repayments</span></span><span class="set-catrow"><b>Annual</b><span>Annual Accounting Scheme</span></span></span></span></label>
-          <select id="set-vatcat">
+          <select id="set-vatcat" onchange="_setVatCatVis()">
             <option value="">Not sure, I’ll check</option>   
             <option value="quarterly">Quarterly — stagger 1 (ends Mar, Jun, Sep, Dec)</option>
             <option value="quarterly2">Quarterly — stagger 2 (ends Apr, Jul, Oct, Jan)</option>
@@ -12571,6 +12597,20 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
             <option value="monthly">Every month — usual for repayment traders</option>
             <option value="annual">Once a year — Annual Accounting Scheme</option>
           </select>
+          
+          <div id="set-vataa-wrap" style="display:none;margin-top:10px">
+            <div class="fg2">
+              <div><label for="set-vatye">Your VAT year ends <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="About the VAT year">i</button><span class="set-pop">The month on HMRC&rsquo;s letter accepting you into Annual Accounting. The return and the balance are due 2 months after it.</span></span></label>
+                <select id="set-vatye"><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select></div>
+              <div><label for="set-vatip">Advance payments</label>
+                <select id="set-vatip"><option value="m">9 monthly, each 10%</option><option value="q">3 quarterly, each 25%</option></select></div>
+            </div>
+            <label for="set-vatest" style="margin-top:10px;display:block">Estimated VAT bill for the year <span style="font-weight:400;color:var(--t3);font-size:11px">— first VAT year only, when there is no last return</span></label>
+            <input id="set-vatest" inputmode="decimal" placeholder="£ — leave blank after your first year">
+          </div>
+          <label for="set-vatcash" style="margin-top:12px;display:block">Cash Accounting Scheme <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="About Cash Accounting">i</button><span class="set-pop"><b>VAT when money moves.</b> You pay VAT on sales when the customer pays you, and reclaim it on costs when you pay. You can join if you expect taxable sales of £1.35 million or less in the next year, and must leave once they go over £1.6 million in a year (VAT Notice 731).</span></span></label>
+          <select id="set-vatcash" onchange="_setVatCatVis()"><option value="">Not sure, I’ll check</option><option value="yes">Yes — VAT when money comes in and goes out</option><option value="no">No — VAT by invoice date</option></select>
+          <div id="set-vatscheme-note" class="hint" style="margin-top:6px;font-size:12px;line-height:1.5"></div>
       </div>
         <div id="set-payefreq-wrap" style="margin-top:12px">
           <label for="set-payefreq">How you pay PAYE <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="About paying PAYE quarterly">i</button><span class="set-pop"><b>Monthly or quarterly.</b> HMRC lets you pay PAYE and National Insurance every quarter when you expect to pay under £1,500 a month on average. Quarterly payments are due on 22 July, 22 October, 22 January and 22 April.</span></span></label>
@@ -13180,7 +13220,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
 </div>
 </div>
-<script src="js/app-3-48c611a94d.js"></script>
+<script src="js/app-3-c6fefa4254.js"></script>
 
 
 <div class="imp-bg" id="imp-hub-bg">
@@ -13361,6 +13401,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
           <div class="src-tile" data-src="nwk" onclick="coopPickSrc('nwk')"><div class="src-logo" style="color:#003D7A">Camgrain</div><div class="src-nm">Camgrain</div><div class="src-sub">Grain storage &amp; marketing</div></div>
           <div class="src-tile" data-src="ovk" onclick="coopPickSrc('ovk')"><div class="src-logo" style="color:#0066B3">Wynnstay</div><div class="src-nm">Wynnstay</div><div class="src-sub">Inputs &amp; feed</div></div>
           <div class="src-tile" data-src="suidwes" onclick="coopPickSrc('suidwes')"><div class="src-logo" style="color:#B71C1C">ForFarmers</div><div class="src-nm">ForFarmers</div><div class="src-sub">Feed &amp; nutrition</div></div>
+          <div class="src-tile" data-src="other" onclick="coopOtherBuyer()"><div class="src-logo" style="color:#2D6A4F">Other</div><div class="src-nm">Other buyer</div><div class="src-sub">A mart, milk buyer or packhouse: type the statement</div></div>
         </div>
       </div>
 

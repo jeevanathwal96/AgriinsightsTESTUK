@@ -3714,6 +3714,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     /* -474 (JT-05): the company's first day, and the business type of the years before it. Prefs, no SQL. */
     if(prefs.ent && typeof prefs.ent==='object' && /^\d{4}-\d{2}-\d{2}$/.test(String(prefs.ent.from||''))){ p.companyFrom = prefs.ent.from; p.entityBefore = (prefs.ent.before==='partnership')?'partnership':'sole'; }
     if(prefs.basis && typeof prefs.basis==='object') p.basisYears = prefs.basis;   /* -474 (JT-07): each past tax year's profit basis */
+    if(prefs.badj && typeof prefs.badj==='object') p.basisAdj = prefs.badj;   /* -476 (JT-07): the farmer's figures for leaving the cash basis ({fy:{debtors,bills,advance}}). Prefs, no SQL. */
     if(prefs.oth && typeof prefs.oth==='object') p.otherIncome = prefs.oth;   /* -474 (UCA-07): other income and tax taken, by tax year */
     if(typeof prefs.trade==='string' && /^\d{4}-\d{2}-\d{2}$/.test(prefs.trade)) p.tradeFrom = prefs.trade;   /* -474 (UCB-05) */
     if(typeof prefs.lossClaim==='boolean') p.lossClaim = prefs.lossClaim;   /* -474 (UCB-02) */
@@ -3737,6 +3738,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(st && st.loanMeta && typeof st.loanMeta==='object'){ next.loans = st.loanMeta; has=true; }   /* -474 (MON-03) */
     if(st && st.loanSplit && typeof st.loanSplit==='object' && Object.keys(st.loanSplit).length){ next.lsplit = _lsplitMerge(next.lsplit, st.loanSplit); has=true; }   /* -475 (JM-07 a) */
     if(st && st.basisYears && typeof st.basisYears==='object'){ next.basis = st.basisYears; has=true; }   /* -474 (JT-07) */
+    if(st && st.basisAdj && typeof st.basisAdj==='object'){ next.badj = st.basisAdj; has=true; }   /* -476 (JT-07) */
     if(st && st.otherIncome && typeof st.otherIncome==='object'){ next.oth = st.otherIncome; has=true; }   /* -474 (UCA-07) */
     if(st && st.tradeFrom!==undefined){ next.trade = st.tradeFrom||null; has=true; }   /* -474 (UCB-05) */
     if(st && typeof st.lossClaim==='boolean'){ next.lossClaim = st.lossClaim; has=true; }   /* -474 (UCB-02) */
