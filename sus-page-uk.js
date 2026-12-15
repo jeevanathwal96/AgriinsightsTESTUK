@@ -1005,10 +1005,10 @@
   }
 
   /* ── events (one delegate per container) ── */
-  /* -440 (UX-36, as a class): a remove or a stop asks once more, on the button itself ("Tap again to remove"), for 5 seconds */
+  /* -440 (UX-36, as a class): a remove or a stop asks once more, on the button itself ("Click again to remove"), for 5 seconds */
   function armed(b, words) {
     if (b.getAttribute('data-armed') === '1') return true;
-    var was = b.textContent; b.setAttribute('data-armed', '1'); b.textContent = words || 'Tap again to remove'; b.classList.add('sus-armed');
+    var was = b.textContent; b.setAttribute('data-armed', '1'); b.textContent = words || 'Click again to remove'; b.classList.add('sus-armed');
     setTimeout(function () { try { b.removeAttribute('data-armed'); b.textContent = was; b.classList.remove('sus-armed'); } catch (er) {} }, 5000);
     return false;
   }

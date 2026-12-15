@@ -7,7 +7,7 @@
 
 <meta name="description" content="AgriInsights UK — making farm finances simple for UK farmers. Track costs, plan your season, stay ready for Making Tax Digital and keep your farm records straight."/>
 <meta name="theme-color" content="#1B4332"/>
-<meta name="ai-build" content="uk-2026-12-14-474"/>
+<meta name="ai-build" content="uk-2026-12-15-475"/>
 <meta name="color-scheme" content="light"/>
 <meta property="og:title" content="AgriInsights — Making Farm Finances Simple"/>
 <meta property="og:description" content="The farm finance app built for UK farmers. Track every pound, plan your season, stay MTD-ready — all in one place."/>
@@ -34,18 +34,18 @@
 <script src="ai-data-uk.js?v=uk173"></script>
 <script src="ai-auth-uk.js?v=uk123"></script>
 
-<script src="sus-engine-uk.js?v=uk18"></script>
+<script src="sus-engine-uk.js?v=uk19"></script>
 <script src="js/app-0-19a4352870.js"></script>
 <script src="js/app-1-0a21d34f0a.js"></script>
 <script src="js/app-2-1baadcef74.js"></script>
 
-<script src="sus-page-uk.js?v=uk24"></script>
+<script src="sus-page-uk.js?v=uk25"></script>
 
 <script src="sus-health-uk.js?v=uk10"></script>
 
-<script src="sus-asks-uk.js?v=uk8"></script>
+<script src="sus-asks-uk.js?v=uk9"></script>
 
-<script src="sus-register-uk.js?v=uk5"></script>
+<script src="sus-register-uk.js?v=uk6"></script>
 <link rel="stylesheet" href="fonts.css"/>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -388,6 +388,13 @@ label{font-size:13px;color:var(--t3);font-weight:500;display:block;margin-bottom
 #pg-cashflow .cfl-bd-row .amt{width:96px;text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
 #pg-cashflow .cfl-bd-row .amt.in{color:#2e7d4f}
 #pg-cashflow .cfl-bd-row .amt.out{color:#c0392b}
+
+#pg-cashflow .cfl-bd-row .what{font-weight:600;color:var(--t3)}
+#pg-cashflow .cfl-bd-row.grp{border-bottom:0;padding-bottom:4px}
+#pg-cashflow .cfl-bd-row.sub{padding:3px 0 3px 18px;border-bottom:0;font-size:12.5px}
+#pg-cashflow .cfl-bd-row.sub .nm{font-weight:600;color:var(--t3)}
+#pg-cashflow .cfl-bd-row.sub .amt{margin-left:auto;font-weight:700;opacity:.85}
+#pg-cashflow .cfl-bd-row.sub+.cfl-bd-row:not(.sub){border-top:1px solid var(--br2)}
 #pg-cashflow .cfl-bd-tot{display:flex;justify-content:space-between;margin-top:11px;padding-top:11px;border-top:1.5px solid var(--br);font-size:13px;font-weight:800}
 #pg-cashflow .cfl-bd-note{font-size:12px;color:var(--t4);font-weight:600;margin-top:8px;line-height:1.5}
 #pg-cashflow .cfl-wi-cap{font-size:12px;color:var(--t4);margin:2px 0 12px;line-height:1.5}
@@ -944,6 +951,9 @@ small{font-size:12px}
 .tab{flex:1;text-align:center;padding:9px 12px;font-size:13px;font-weight:700;color:var(--t3);cursor:pointer;border-radius:9px;white-space:nowrap;transition:background .15s,color .15s}
 .tab:hover{color:var(--t2)}
 .tab.on{background:var(--gb);color:var(--gd);box-shadow:0 0 0 1.5px var(--gl) inset,0 1px 2px rgba(20,50,35,.06)}
+
+[data-kb="1"]:focus-visible:not(#_){outline:2px solid var(--gl)!important;outline-offset:2px}
+tr[data-kb="1"]:focus-visible:not(#_){outline-offset:-2px}
 
 .period-nav{display:flex;align-items:center;gap:8px;margin-bottom:18px}
 .per-btn{width:28px;height:28px;border-radius:var(--rs);border:1px solid var(--br);background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -5660,6 +5670,36 @@ body.no-livestock .tours-menu-item.ent-livestock{display:none}
 .cau-area{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:2px 7px;border-radius:20px;background:var(--gp);color:var(--gd)}
 .cau-area.w{background:var(--bp);color:var(--bl)}.cau-area.s{background:#F5F3FF;color:#5B21B6}.cau-area.o{background:var(--ap);color:var(--am)}
 
+.cau-chip{display:inline-flex;align-items:center;gap:7px;min-height:34px;font-family:inherit}
+.cau-chip .cnt{font-size:11.5px;font-weight:700;border-radius:99px;padding:1px 7px;background:var(--br2);color:var(--t2)}
+.cau-chip.on .cnt{background:rgba(255,255,255,.22);color:#fff}
+.cau-chip .dot{width:8px;height:8px;border-radius:50%}
+.cau-month{background:var(--card,#fff);border:1px solid var(--br);border-radius:14px;overflow:hidden;margin-bottom:14px}
+.cau-mh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:11px 18px;background:var(--abg,#F9FAFB);border-bottom:1px solid var(--br)}
+.cau-mh h3{margin:0;font-size:15px;font-weight:800;color:var(--gd)}
+.cau-mh span{font-size:12.5px;font-weight:600;color:var(--t3)}
+.cau-row{display:grid;grid-template-columns:44px 42px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--br2)}
+.cau-row:last-child{border-bottom:0}
+.cau-day{display:flex;flex-direction:column;align-items:center;line-height:1.05}
+.cau-day b{font-size:20px;font-weight:800;color:var(--t1)}
+.cau-day span{font-size:11px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.06em}
+.cau-ic{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;font-size:19px;flex:none;border:0;padding:0;position:relative;overflow:hidden}
+.cau-ic.ph{cursor:pointer;border:1px solid var(--br)}
+.cau-ic.ph img{width:100%;height:100%;object-fit:cover}
+.cau-ic .n{position:absolute;bottom:0;right:0;background:var(--gd);color:#fff;font-size:11px;font-weight:800;border-radius:99px;padding:0 5px}
+.cau-body{min-width:0;display:flex;flex-direction:column;gap:5px}
+.cau-t{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+.cau-t b{font-size:14px;font-weight:700;color:var(--t1)}
+.cau-t span{font-size:13px;color:var(--t3)}
+.cau-facts{display:flex;flex-wrap:wrap;gap:6px}
+.cau-facts span{font-size:12px;font-weight:600;color:var(--t2);background:var(--br2);border-radius:6px;padding:2px 8px;font-variant-numeric:tabular-nums}
+.cau-note{font-size:12.5px;color:var(--t3);line-height:1.45}
+.cau-files{font-size:12px;color:var(--gm);font-weight:700}
+.cau-tag{font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px;white-space:nowrap;line-height:1.3}
+.cau-shown{font-size:12.5px;color:var(--t3);margin-top:4px}
+.cau-empty{font-size:13px;color:var(--t4);padding:18px 0;text-align:center}
+@media (max-width:760px){ .cau-row{grid-template-columns:40px 38px minmax(0,1fr)} .cau-tag{grid-column:3;justify-self:start} }
+
 .wk-tabs{display:flex;gap:4px;background:#fff;border:1px solid var(--br);border-radius:12px;padding:4px;margin-bottom:16px}
 .wk-tabs button{flex:1;white-space:nowrap;border:none;background:transparent;border-radius:8px;padding:10px 8px;font-size:12px;font-weight:800;color:var(--t3);cursor:pointer;font-family:inherit}
 .wk-tabs button.on{background:var(--gd);color:#fff}
@@ -7131,7 +7171,10 @@ table.bg-xls td.on{outline:2px solid #217346;outline-offset:-2px}
 .bg-r1 .bg-book{display:flex;align-items:center;padding:0;border:0;gap:2px}
 .bg-fbx{width:26px;height:38px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;color:var(--t4);font-size:15px;font-weight:700;cursor:help;font-family:inherit;background:none;border:0;padding:0}
 .bg-fbx:hover,.bg-fbx:focus-visible,.bg-fbx[aria-expanded="true"]{color:var(--gm);background:var(--gb)}
-.bg-r1 .bg-seg{height:38px;box-sizing:border-box;align-items:stretch}
+.bg-r1 .bg-seg{min-height:38px;height:auto;box-sizing:border-box;align-items:stretch}
+
+.pills>button:has(small),.bg-seg>button:has(small),.ux-seg>button:has(small),.cr-seg>button:has(small){height:auto!important;min-height:30px!important;padding:1px 12px!important;line-height:1.1!important;flex-direction:column!important;align-items:flex-start!important;gap:1px!important}
+.pills>button:has(small) small,.bg-seg>button:has(small) small,.ux-seg>button:has(small) small,.cr-seg>button:has(small) small{line-height:1.1}
 .bg-r1 .bg-seg button{display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:0;padding-bottom:0;line-height:1.15}
 .bg-r1 .bg-fb button{align-items:flex-start;text-align:left;padding-left:12px;padding-right:12px}
 .bg-r1 .bg-fb button small{display:block;font-size:12px;font-weight:600;color:var(--t4);margin-top:0}
@@ -9611,6 +9654,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
           <div class="fg2"><div><label>Commission (£)</label><input id="ai-ded-comm" type="number" placeholder="0" step="0.01"/></div><div><label>Other (£)</label><input id="ai-ded-oth" type="number" placeholder="0" step="0.01"/></div></div>
         </details>
         <div id="ai-let-row" style="display:none;margin-bottom:12px"><label>Is it let for a year or more?</label><select id="ai-let-long" onchange="sa103RenderIncome()"><option value="">Choose…</option><option value="no">No - a grazing licence or a let of under a year (farm income)</option><option value="yes">Yes - a year or more, an FBT, a wayleave, a mast, or a holiday let (property income)</option></select><div style="font-size:12px;color:var(--t3);margin-top:3px">A let of a year or more is property income on your SA105, not farm profit (HMRC BIM55060). A grazing licence under a year stays farm income (BIM55065).</div></div>
+        <div id="ai-shop-row" style="display:none;margin-bottom:12px"><label for="ai-shop-std">Of which at 20% (£)</label><input id="ai-shop-std" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" oninput="updateSaleSummary()"/><div style="font-size:12px;color:var(--t3);margin-top:3px;line-height:1.5">The part of the takings from hot food and the café, sweets and chocolate biscuits, crisps and roasted nuts, ice cream, soft drinks and juices, alcohol, and goods that are not food (gifts, compost). Most other food is zero-rated (VAT Notice 701/14). Two lines are saved: the zero-rated part and the 20% part.</div></div>
         <div id="ai-vat-row" style="margin-bottom:12px"><label>VAT you charged (optional)</label><select id="ai-vat"><option value="">As the category says</option><option value="std">Standard 20%</option><option value="red">Reduced 5%</option><option value="zero">Zero-rated</option><option value="exmt">Exempt</option><option value="none">No VAT (outside the scope)</option></select><div style="font-size:12px;color:var(--t3);margin-top:3px">Pick it when this sale’s VAT differs from the usual for the category. Your VAT return uses it.</div></div>
         <div style="font-size:12px;color:var(--t3);margin-bottom:14px" id="ai-auto-hint">Total is calculated automatically.</div>
         <div class="form-step">3. How often is this sale?</div>
@@ -9621,7 +9665,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
         </div>
         <div class="form-step">4. Payment details</div>
         <div class="fg2" style="margin-bottom:12px">
-          <div><label>Payment Method</label><select id="ai-method"><option>Bank transfer</option><option>Card</option><option>Cash</option><option>Cheque</option><option>Direct Debit</option></select></div>
+          <div><label>Payment Method</label><select id="ai-method"><option>Bank transfer</option><option>Card</option><option>Cash</option><option>Card and cash</option><option>Cheque</option><option>Direct Debit</option></select></div>
           <div><label>Reference / Notes (optional)</label><input id="ai-ref" placeholder="Invoice number or notes"/></div>
         </div>
         <div style="margin-bottom:12px"><label>For which enterprise? (optional) <span id="ai-ent-badge" style="display:none"></span></label><select id="ai-ent" onchange="ST._aiEntManual=true;_entBadgeSet('ai-ent-badge','none');lsLeaveRefresh()"><option value="">Whole farm</option></select><div id="ai-ent-hint" style="font-size:12px;color:var(--t4);margin-top:4px">Leave on &ldquo;Whole farm&rdquo; for general income. <span style="color:var(--gm);cursor:pointer;font-weight:700" onclick="nav('livestock')">Other animals not listed? Add them in Livestock first.</span></div>
@@ -10429,7 +10473,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
     <div class="bgt-card" id="bgt-cats-card">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-        <div><div class="bgt-card-h" id="bgt-cats-title">Where the money comes from</div><div class="bgt-card-s">Follows the card you tapped above — Income or Spending</div></div>
+        <div><div class="bgt-card-h" id="bgt-cats-title">Where the money comes from</div><div class="bgt-card-s">Follows the card you clicked above — Income or Spending</div></div>
         <button class="bgt-btn" onclick="bgtAddCat()">+ Add category budget</button>
       </div>
       <div id="bgt-cats"></div>
@@ -12471,6 +12515,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
               <option value="flat">No – Agricultural Flat Rate Scheme (4% addition, certified)</option>
             </select>
             <div id="set-vat-note" style="font-size:12px;color:var(--t3);margin-top:4px;line-height:1.5">Agricultural Flat Rate Scheme: you are not VAT registered and file no VAT returns. You add 4% to sales to VAT-registered buyers (not on machinery or land) and keep it, and your HMRC certificate number goes on those invoices (VAT Notice 700/46). On the ordinary VAT Flat Rate Scheme (a % of turnover)? Pick Yes: the app works VAT out the standard way, so your accountant or bridging software must work the flat-rate return. That scheme is not worked out here.</div>
+            <div id="set-frs-warn" style="display:none;font-size:12px;background:#FEF3C7;color:#92400E;border-radius:8px;padding:6px 9px;margin-top:6px;line-height:1.5"></div>
           </div>
         </div>
         <div class="fg1"><label>Business type (for tax) <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="Why we ask">i</button><span class="set-pop"><b>Why we ask:</b> it sets how your tax estimate is worked out. A sole trader is taxed in your own name at personal rates; each partner is taxed on their share; a company pays corporation tax. It also decides whether Making Tax Digital applies to you — partnerships have no mandation date yet. Not sure? Leave it as is and confirm with your accountant.</span></span></label>
@@ -13122,7 +13167,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
             <div class="qc-hint" id="qcd-unit-line" style="display:none;text-align:left;margin:-4px 0 9px"></div>
             <div class="qc-row">
               <div class="qc-field"><label>For which enterprise?</label><select id="qcd-ent" style="width:100%;padding:10px;border:1.5px solid var(--br);border-radius:var(--rs);font-size:13px;background:#fff"><option value="">Whole farm</option></select></div>
-              <div class="qc-field"><label>Payment method</label><select id="qcd-method" style="width:100%;padding:10px;border:1.5px solid var(--br);border-radius:var(--rs);font-size:13px;background:#fff"><option>Bank transfer</option><option>Card</option><option>Cash</option><option>Cheque</option><option>Direct Debit</option></select></div>
+              <div class="qc-field"><label>Payment method</label><select id="qcd-method" style="width:100%;padding:10px;border:1.5px solid var(--br);border-radius:var(--rs);font-size:13px;background:#fff"><option>Bank transfer</option><option>Card</option><option>Cash</option><option>Card and cash</option><option>Cheque</option><option>Direct Debit</option></select></div>
             </div>
             <div onclick="qcOpenFull()" style="text-align:center;font-size:12px;color:var(--t3);cursor:pointer;text-decoration:underline;margin-top:2px">Need sale-type tiles, merchant or a photo? Open the full form →</div>
           </div>
@@ -13135,7 +13180,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
 </div>
 </div>
-<script src="js/app-3-aa8f7ec9cc.js"></script>
+<script src="js/app-3-48c611a94d.js"></script>
 
 
 <div class="imp-bg" id="imp-hub-bg">
@@ -13691,9 +13736,9 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 </style>
 <div class="kdt-modal" id="kpi-modal" onclick="if(event.target===this)kpiClose()"><div class="kdt-card" id="kpi-card"></div></div>
 <div id="kpi-trail"></div>
-<script id="kpi-detail-js" src="js/app-4-b0952d8029.js"></script>
+<script id="kpi-detail-js" src="js/app-4-d7f714ac4b.js"></script>
 
-<script id="bg-grid-js" src="js/app-5-3a6acaac3d.js"></script>
+<script id="bg-grid-js" src="js/app-5-c78d1f957b.js"></script>
 
 <div class="simple-mode-badge" id="simple-badge">Simple View ON</div>
 <style id="ux429">
@@ -13986,7 +14031,7 @@ img.ux-em:not([src]){visibility:hidden}
 .ux-eg-28:not(#ux-em):not(#ux-em-uk1):not(#ux-em-uk2)>.ux-eh{display:inline-block!important;min-width:28px!important;text-align:center!important}
 }
 </style>
-<script id="v432-emoji" src="js/app-7-3fe24bc6bc.js"></script>
+<script id="v432-emoji" src="js/app-7-694d2914c1.js"></script>
 <script id="ob433" src="js/app-8-d0c071595d.js"></script>
 </body>
 </html>

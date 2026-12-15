@@ -3672,6 +3672,14 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
      Year-end stock counts live here rather than in a column of their own because the
      shape belongs to the stock sheet, nothing queries it relationally, and prefs already
      exists on every live database - so it reaches a real farm with no migration. */
+  /* -475 (JM-07 a): each loan repayment's interest / capital split, keyed by the record's client uid. Merged key by key:
+     the newer booking (at) wins, the server's on a tie, and a booking the server has not got yet is kept. */
+  function _lsplitMerge(srv, loc){
+    var out = {}, S = (srv && typeof srv === 'object') ? srv : {}, L = (loc && typeof loc === 'object') ? loc : {};
+    Object.keys(S).forEach(function(k){ if(S[k] && typeof S[k] === 'object') out[k] = S[k]; });
+    Object.keys(L).forEach(function(k){ var l = L[k], v = out[k]; if(!l || typeof l !== 'object') return; if(!v || (+l.at || 0) > (+v.at || 0)) out[k] = l; });
+    return out;
+  }
   function _profPrefsApply(prefs, p){
     if(!p || !prefs || typeof prefs!=='object') return p;
     if(prefs.poa   && typeof prefs.poa==='object')   p.poaHmrc     = prefs.poa;
@@ -3701,6 +3709,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     /* -474 (MON-03): each loan's rate history ({id:{rates:[{from,was}]}}), so a rate change never rewrites past months' interest.
        Farm-level, never queried: prefs, no SQL (the loans table has no column for it). */
     if(prefs.loans && typeof prefs.loans==='object') p.loanMeta = prefs.loans;
+    if(prefs.lsplit && typeof prefs.lsplit==='object'){ var _locLs = null; try{ _locLs = (global.ST && global.ST.loanSplit) || null; }catch(e){} p.loanSplit = _lsplitMerge(prefs.lsplit, _locLs); }   /* -475 (JM-07 a) */
     /* -474 (TAX-006): a company's associated companies and a short accounting period (corporation tax limits). Prefs, no SQL. */
     /* -474 (JT-05): the company's first day, and the business type of the years before it. Prefs, no SQL. */
     if(prefs.ent && typeof prefs.ent==='object' && /^\d{4}-\d{2}-\d{2}$/.test(String(prefs.ent.from||''))){ p.companyFrom = prefs.ent.from; p.entityBefore = (prefs.ent.before==='partnership')?'partnership':'sole'; }
@@ -3726,6 +3735,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(st && typeof st.cphNumber==='string' && st.cphNumber.trim()){ next.cph = st.cphNumber.trim().slice(0, 20); has=true; }
     if(st && typeof st.waterYearStart==='string' && /^\d{2}-\d{2}$/.test(st.waterYearStart)){ next.water = { yearStart: st.waterYearStart }; has=true; }   /* -473 (S1) */
     if(st && st.loanMeta && typeof st.loanMeta==='object'){ next.loans = st.loanMeta; has=true; }   /* -474 (MON-03) */
+    if(st && st.loanSplit && typeof st.loanSplit==='object' && Object.keys(st.loanSplit).length){ next.lsplit = _lsplitMerge(next.lsplit, st.loanSplit); has=true; }   /* -475 (JM-07 a) */
     if(st && st.basisYears && typeof st.basisYears==='object'){ next.basis = st.basisYears; has=true; }   /* -474 (JT-07) */
     if(st && st.otherIncome && typeof st.otherIncome==='object'){ next.oth = st.otherIncome; has=true; }   /* -474 (UCA-07) */
     if(st && st.tradeFrom!==undefined){ next.trade = st.tradeFrom||null; has=true; }   /* -474 (UCB-05) */

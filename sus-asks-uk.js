@@ -371,7 +371,7 @@
     var a = b.getAttribute('data-sk'), v = b.getAttribute('data-v') || '';
     switch (a) {
       case 'yes': answer(v, true); return; case 'no': answer(v, false); return; case 'add': addOne(); return; case 'remove': if (W.susArmed && !W.susArmed(b)) return; remove(v); return;   /* -440 (UX-36) */
-      case 'pack': open(v); return; case 'export': exportFor(v); return; case 'withdraw': if (W.susArmed && !W.susArmed(b, 'Tap again to stop sharing')) return; withdraw(v); return; case 'allow': allow(v); return; case 'delask': askDelete(v); return;
+      case 'pack': open(v); return; case 'export': exportFor(v); return; case 'withdraw': if (W.susArmed && !W.susArmed(b, 'Click again to stop sharing')) return; withdraw(v); return; case 'allow': allow(v); return; case 'delask': askDelete(v); return;
       case 'close': close(); return; case 'preview': toPreview(); return;
       case 'back': if (_ui.ov) { if (_ui.ov.step === 'preview') _ui.ov.step = 'choose'; else _ui.ov.step = 'preview'; _ui.ov.msg = null; draw(); } return;
       case 'confirm': if (_ui.ov && _ui.ov.payload) { _ui.ov.step = 'confirm'; draw(); } return;

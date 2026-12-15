@@ -171,11 +171,15 @@
     return out;
   }
 
-  /* Average head per class over a monthlyClasses() result (the year's average is what the limit uses). */
+  /* Average head per class over a monthlyClasses() result (the year's average is what the limit uses).
+     -475 (SUS-07): weighted by days, as the law counts animal-days (SI 2015/668 reg 27, WSI 2021/77 reg 36, SSI 2008/298 reg 25):
+     sum of (month head x days in the month) / days in the period, so February is 28/365 of the year (29/366 in a leap year), not 1/12. */
   function averageClasses(monthly) {
     var t = {}, n = (monthly || []).length; if (!n) return t;
-    monthly.forEach(function (m) { Object.keys(m.classes).forEach(function (k) { t[k] = (t[k] || 0) + m.classes[k]; }); });
-    Object.keys(t).forEach(function (k) { t[k] = t[k] / n; });
+    var dt = 0;
+    monthly.forEach(function (m) { var d = m.days > 0 ? m.days : 0; dt += d;
+      Object.keys(m.classes).forEach(function (k) { t[k] = (t[k] || 0) + m.classes[k] * d; }); });
+    Object.keys(t).forEach(function (k) { t[k] = dt > 0 ? t[k] / dt : 0; });
     return t;
   }
 
@@ -1906,7 +1910,9 @@
       Object.keys(av).forEach(function (key) { var R = rate(k, key, law); if (R) { var kg = av[key] * R.value; t += kg; hk[key] = kg; } }); return { kg: t, byKey: hk }; };
     var cN = cls(cat), sN = cls(shp); LV.cattleN = cN.kg; LV.sheepN = sN.kg;
     var mg = stockGroups(k, recs, from, 12, law);
-    mg.forEach(function (m) { Object.keys(m.groups).forEach(function (g) { if (g === 'lamb') LV.lambMonths += m.groups[g]; else LV.groups[g] = (LV.groups[g] || 0) + m.groups[g] / 12; }); });
+    /* -475 (SUS-07): each month weighs its days over the year's days (366 in a leap year), not 1/12; lamb-months stay a month count by design */
+    var mgDays = mg.reduce(function (a, m) { return a + (m.days > 0 ? m.days : 0); }, 0) || 365;
+    mg.forEach(function (m) { Object.keys(m.groups).forEach(function (g) { if (g === 'lamb') LV.lambMonths += m.groups[g]; else LV.groups[g] = (LV.groups[g] || 0) + m.groups[g] * m.days / mgDays; }); });
     var dairyFarm = !!(LV.groups.dairy || LV.groups.dyoung);
     var HR = housingResolve(st.housing, k, factors, { followers: dairyFarm ? 'dairy' : 'beef', lambingMonth: so.lambingMonth, ewesIn: so.ewesIn }), HS = HR.housing;
     var gz = {}; CATTLE_G.forEach(function (g) { gz[g] = grazeShare(HS[FP_GROUP_HOUSING[g]], y); });
