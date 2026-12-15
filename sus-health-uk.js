@@ -45,8 +45,11 @@
   }
   function fuelKind(desc) { var d = String(desc || '').toLowerCase();
     if (/kerosene|heating oil|burning oil|kero\b/.test(d)) return ['kerosene', false]; if (/\blpg\b|propane|calor/.test(d)) return ['lpg', false];
-    if (/petrol|unleaded/.test(d)) return ['petrol', false]; if (/derv|road diesel|white diesel/.test(d)) return ['diesel', false];
-    if (/red diesel|gas ?oil/.test(d)) return ['gas_oil', false]; if (/diesel/.test(d)) return ['gas_oil', true]; return null; }
+    /* -474 (SUS-01): diesel is tested before petrol, and petrol only as a whole word - "Diesel — Rix Petroleum bulk delivery" was
+       counted as petrol (2.075 kg/L, not 2.58 or 2.76), under-counting every delivery from a "... Petroleum" supplier by a fifth. */
+    if (/derv|road diesel|white diesel/.test(d)) return ['diesel', false];
+    if (/red diesel|gas ?oil/.test(d)) return ['gas_oil', false]; if (/diesel/.test(d)) return ['gas_oil', true];
+    if (/\bpetrol\b|unleaded/.test(d)) return ['petrol', false]; return null; }
   function litres(t) { var u = String(t.unit || '').trim(); if (!(Number(t.qty) > 0)) return null; if (/^(l|litre|litres|liter|liters)$/i.test(u)) return Number(t.qty); if (/^(m3|cubic)/i.test(u)) return Number(t.qty) * 1000; return null; }
   function healthInputs(c0) {
     var ap = A(), out = { fert: {}, lime: {}, fuel: {}, fuelLog: {}, elec: {}, feed: {}, solar: {}, water: null, hab: [], set: {} }; if (!ap) return out;
@@ -129,9 +132,21 @@
     var wys = (typeof W.cropWaterYearStart === 'function' ? W.cropWaterYearStart() : '04-01');   /* -473 (S1): "this year" is the licence year running today */
     want.forEach(function (y) { out.water[y] = Wt ? E.waterUse({ readings: Wt.readings, year: y - (c.today.slice(5) < wys ? 1 : 0), yearStart: wys, authorisedM3: Wt.authorised, nation: c.nation }, LAW()) : null; });
     out.waterLicence = Wt ? Wt.licence : '';
-    out.hab = E.habitatSummary(P.hab, c.holdingHa);
+    /* -474 (SUS-02): waterUse worked out overLicenceLine and nothing read it - a farm with no licence recorded and readings worth 25 m³ a day
+       got no word. The peak daily rate between two readings against the nation's line (England 20 m³ a day, Wales 20, Scotland: register
+       from 10, permit over 50; NI: tell NIEA over 10, licence over 20 - data/sus-law-uk-2026.1.json, each row with its source). */
+    out.waterAsk = null;
+    var w0 = out.water[Y];
+    if (w0 && !out.waterLicence && w0.peakPerDay != null && w0.rule) {
+      var r0 = w0.rule, lic = r0.licenceOver != null && w0.peakPerDay > r0.licenceOver, ntf = r0.notifyOver != null && w0.peakPerDay > r0.notifyOver;
+      if (lic || ntf) out.waterAsk = { peak: w0.peakPerDay, licence: lic, label: lic ? r0.label : r0.notifyLabel, cite: r0.cite || '' };
+    }
+    /* -474 (SUS-08): the habitat share is of the whole holding (540 ha), not the manure-limit area (533), which leaves out the wood and
+       pond that are themselves counted as habitat */
+    var habHa = (num(c.grossHa) > 0 ? num(c.grossHa) : c.holdingHa);
+    out.hab = E.habitatSummary(P.hab, habHa);
     var hDays = want.map(function (y) { return y === Y ? c.today : y + '-12-31'; });
-    out.habHist = E.habitatHistory(P.habAll || [], c.holdingHa, hDays);
+    out.habHist = E.habitatHistory(P.habAll || [], habHa, hDays);
     /* metric values per year, for the tiles, the chart and the targets (one figure everywhere) */
     out.val = function (k, y) { var R = out.years[y]; if (!R) return null;
       if (k === 'carbon') return R.fp.total > 0 ? R.fp.total : null; if (k === 'carbonHa') return R.perHa; if (k === 'nHa') return R.nHa || null;
@@ -287,8 +302,8 @@
       line: (en.gridKwh ? N(en.gridKwh) + ' kWh bought' + (R.elecGbp ? ' for ' + gbp(R.elecGbp) + ' as recorded' : '') + '. ' : '') + (en.solarKwh ? N(en.solarKwh) + ' kWh from the panels.' : 'No solar generation recorded.') + tgt('solar'), work: function () { return energyWork(c, H, Y); } });
     /* 6. water */
     var wt = H.water[Y];
-    out.push({ k: 'w', n: 'Water', big: wt && wt.m3 != null ? N(wt.m3) + ' m³ taken' : (wt && wt.readings ? 'One reading so far' : 'No meter readings'), st: wt && wt.share != null ? (wt.share > 1 ? ['r', 'Over the licence'] : ['g', Math.round(wt.share * 100) + '% of the licence']) : (wt && wt.m3 != null ? ['g', 'From your meter'] : ['n', 'Not started']),
-      line: wt && wt.m3 != null ? 'Licence year from ' + D(wt.yearFrom) + ': the latest meter reading less the one at the start of the year.' + (wt.authorisedM3 ? ' Licence ' + N(wt.authorisedM3) + ' m³ a year.' : '') + tgt('water') : 'Meter readings and the licence live in Crops, Compliance.', work: function () { return waterWork(c, H, Y); } });
+    out.push({ k: 'w', n: 'Water', big: wt && wt.m3 != null ? N(wt.m3) + ' m³ taken' : (wt && wt.readings ? 'One reading so far' : 'No meter readings'), st: H.waterAsk && Y === H.Y ? ['r', H.waterAsk.licence ? 'May need a licence' : 'May need to register'] : wt && wt.share != null ? (wt.share > 1 ? ['r', 'Over the licence'] : ['g', Math.round(wt.share * 100) + '% of the licence']) : (wt && wt.m3 != null ? ['g', 'From your meter'] : ['n', 'Not started']),
+      line: (H.waterAsk && Y === H.Y ? 'Your meter shows up to ' + N(Math.round(H.waterAsk.peak)) + ' m³ a day and no licence is recorded. ' + H.waterAsk.label + '. ' : '') + (wt && wt.m3 != null ? 'Licence year from ' + D(wt.yearFrom) + ': the latest meter reading less the one at the start of the year.' + (wt.authorisedM3 ? ' Licence ' + N(wt.authorisedM3) + ' m³ a year.' : '') + tgt('water') : 'Meter readings and the licence live in Crops, Compliance.'), work: function () { return waterWork(c, H, Y); } });
     return out;
   }
 
@@ -322,7 +337,7 @@
     if (fp.total > 0) h += srcTable(fp);
     /* -440 (UX-23): the nitrous oxide method, the comparison method and the factor table are under Jobs and sources */
     h += '<details class="sus-det"><summary>What the footprint counts</summary><p class="sus-mini">' + e(fp.scope) + '</p></details></div>';   /* -473 (S5, X7): behind a tap */
-    if (fp.rows.length) h += '<div class="sus-card"><h3>Line by line</h3>' + table(['Source', 'What', 'Amount', 'Factor', 't CO₂e', ''], fp.rows.map(function (r) { return [r.src, r.what, N(r.qty, r.unit === 'head' ? 1 : r.qty < 10 ? 2 : 0) + ' ' + r.unit, H_(fWords(r.factor)), N(r.t, 2), H_(r.status === 'estimate' || r.estimate ? est() : '<span class="sus-mini">Official factor</span>')]; }), [2, 4]) + '</div>';
+    if (fp.rows.length) h += '<div class="sus-card"><h3>Line by line</h3>' + table(['Source', 'What', 'Amount', 'Factor', 't CO₂e', ''], fp.rows.map(function (r) { return [r.src, r.what, N(r.qty, r.unit === 'head' ? 1 : r.qty < 10 ? 2 : 0) + ' ' + r.unit, H_(fWords(r.factor)), N(r.t, 2), H_(r.status === 'estimate' || r.estimate ? est() : (r.factors || []).some(function (id) { return /^fert\.mfg\./.test(id); }) ? '<span class="sus-mini">Published study</span>' : '<span class="sus-mini">Official factor</span>')]; }), [2, 4])   /* -474 (SUS-09): fertiliser manufacture is Hoxha & Christensen 2018 (IFS), a published study, not an official factor */ + '</div>';
     var tags = fp.estimates.slice(); if (tags.length || fp.missing.length || fp.notCounted.length) {
       h += '<div class="sus-card"><h3>What rests on estimates, and what is missing</h3>' + (tags.length ? '<div class="sus-est">' + est() + lst(tags) + '</div>' : '') +   /* -473 (S5): short lists, not semicolon chains */
         (fp.missing.length ? '<p class="sus-mini"><b>Missing</b></p>' + lst(fp.missing.map(function (m) { var i = m.indexOf(': '); return i > 0 ? cap(m.slice(0, i)) + ': ' + m.slice(i + 2) : m; })) : '') + (fp.notCounted.length ? '<p class="sus-mini"><b>Recorded but not counted</b></p>' + lst(fp.notCounted) : '') +
@@ -648,5 +663,5 @@
   } catch (er) {}
 
   W.susHealthTiles = tiles;   /* Phase 5: the packs read the same tiles (one figure everywhere) */
-  W.susHealthInputs = healthInputs; W.susHealthCompute = healthCompute; W.susHealthWrap = wrap; W.susExpUnit = expUnit; W.susLimeKind = limeKind; W._susHealthUi = _ui;
+  W.susHealthInputs = healthInputs; W.susHealthCompute = healthCompute; W.susHealthWrap = wrap; W.susExpUnit = expUnit; W.susLimeKind = limeKind; W._susHealthUi = _ui; W.susFuelKind = fuelKind;   /* -474 (SUS-01): for the regression test */
 }(typeof window !== 'undefined' ? window : this));

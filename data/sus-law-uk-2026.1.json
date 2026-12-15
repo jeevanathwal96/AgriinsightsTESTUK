@@ -1931,14 +1931,14 @@
    "abstraction": {
     "licence_over": {
      "value": 20,
-     "label": "A licence is usually needed to take 20 m³ or more a day from one source of supply",
+     "label": "A licence is usually needed to take more than 20 m³ a day from one source of supply",
      "unit": "m3 a day",
      "source": "Natural Resources Wales, Advice for farmers in periods of dry weather",
      "source_url": "https://naturalresources.wales/guidance-and-advice/environmental-topics/water-management-and-quality/advice-for-farmers-in-periods-of-dry-weather/",
      "status": "confirmed",
      "version": "2026.1",
      "checked_on": "2026-11-15",
-     "note": "Source audit L18: \"20 cubic metres (4,400 gallons) or more ... per day\"; up to 20 m³ a day per source of supply is exempt."
+     "note": "Source audit L18: \"20 cubic metres (4,400 gallons) or more ... per day\"; up to 20 m³ a day per source of supply is exempt. -474 (SUS-10): label follows Water Resources Act 1991 s27(1), E+W (read 14 Dec 2026, https://www.legislation.gov.uk/ukpga/1991/57/section/27): \"not exceeding twenty cubic metres in any period of twenty-four hours\" is exempt, so a licence is needed for MORE than 20."
     }
    },
    "register": {

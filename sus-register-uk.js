@@ -27,7 +27,7 @@
   function D(x) { try { return x ? (typeof W.dispDate === 'function' ? W.dispDate(x) : x) : ''; } catch (er) { return x || ''; } }
   function N(x) { var v = Number(x); return isFinite(v) ? v.toLocaleString('en-GB', { maximumFractionDigits: 0 }) : ''; }
   function pl(n, one, many) { n = Math.round(Number(n) || 0); return N(n) + ' ' + (n === 1 ? one : (many || one + 's')); }
-  function today() { var a = API(); return a ? a.today() : new Date().toISOString().slice(0, 10); }
+  function today() { var a = API(); return a ? a.today() : (W.ukLocalISO ? W.ukLocalISO(new Date()) : new Date().toISOString().slice(0, 10)); }
   function iso(v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null; }
   function S() { var a = API(); var s = a ? a.S() : null; if (s && !Array.isArray(s.regImports)) s.regImports = []; return s; }
   var SPN = { cattle: 'cattle', sheep: 'sheep' };
@@ -225,7 +225,7 @@
   function setupHtml(card) {
     var su = card.cmp.setup, sp = card.species, st = _ui.setup[sp] || {}, types = SET_TYPES[sp];
     var h = '<div class="sus-card rg-setup" id="rg-setup-' + sp + '"><span class="sus-k">Your ' + sp + ' register, file from ' + e(D(card.imp.asOf)) + '</span><b class="sus-big">Set up Livestock from this file?</b>' +
-      '<p class="sus-mini">Livestock has no ' + sp + ' yet. The file has ' + e(SET_ORDER[sp].filter(function (k) { return su.classes[k]; }).map(function (k) { return N(su.classes[k]) + ' ' + SET_WORD[k]; }).join(', ')) + '. Nothing is added until you tap the button.</p>';
+      '<p class="sus-mini">Livestock has no ' + sp + ' yet. The file has ' + e(SET_ORDER[sp].filter(function (k) { return su.classes[k]; }).map(function (k) { return N(su.classes[k]) + ' ' + SET_WORD[k]; }).join(', ')) + '. Nothing is added until you click the button.</p>';
     h += '<div class="sus-q"><span class="sus-ql">What kind of ' + (sp === 'cattle' ? 'herd' : 'flock') + ' is it?</span><div class="sus-seg">' + types.map(function (t, i) { var o = st.type === i; return '<button type="button" data-rg="stype|' + sp + '|' + i + '" class="' + (o ? 'on' : '') + '" aria-pressed="' + o + '">' + e(t[1]) + '</button>'; }).join('') + '</div></div>';
     if (su.tagged) h += '<label class="sus-mini"><input type="checkbox" data-rg-chk="stags|' + sp + '"' + (st.tags ? ' checked' : '') + '> Also add each animal with its tag (' + N(su.tagged) + ')</label>';
     h += '<div class="sus-bt"><button class="btn-pri sm" data-rg="setup|' + sp + '"' + (st.type == null ? ' disabled' : '') + '>Set up Livestock from this file</button></div></div>';

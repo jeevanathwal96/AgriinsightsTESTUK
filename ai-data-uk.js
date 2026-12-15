@@ -2938,7 +2938,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
         tracked:tracked, cadence:cadence, logs:logs, docs:docs, waterReadings:waterReadings });
     }
     return { lands:(ld.data||[]).map(landFromDb), events:(ev.data||[]).map(cevFromDb), inputs:(ip.data||[]).filter(function(r){return !r.removed_at;}).map(cinFromDb), removed:(ip.data||[]).filter(function(r){return !!r.removed_at;}).map(cinFromDb),
-             season:(cfg.data && cfg.data.crop_season) || null,
+             season:(_cropSeasonSrv = JSON.stringify((cfg.data && cfg.data.crop_season) || null), (cfg.data && cfg.data.crop_season) || null),   /* -474 (FR-006): what the farm row holds */
              compliance:compliance };
   };
 
@@ -2987,6 +2987,9 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   }
   var _cropSnap=null;
   var _cropCfgSnap=null;
+  /* -474 (FR-006): the season and market the farm row was loaded with. The first save of a session wrote them back unchanged (the snapshot
+     starts empty), which moved farms.updated_at on a read-only visit and woke the phone. Written only when they differ from the row. */
+  var _cropSeasonSrv=null, _orMarketSrv=null;
   var _cropCfgGate=Promise.resolve();   // serializes saveConfig so concurrent/rapid calls never overlap (delete-all+insert would otherwise race into duplicate rows)
   const crop = {
     /* May this device remove an input? Only once the server can store the removal. */
@@ -3021,7 +3024,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       const snap=JSON.stringify({s:stc.season,c:c});
       if(snap===_cropCfgSnap) return true;
       // season on the farm row
-      { const e=(await client().from('farms').update({ crop_season:stc.season||null }).eq('id',fid)).error; if(e) throw e; }
+      { const _sj=JSON.stringify(stc.season||null); if(_sj!==_cropSeasonSrv){ const e=(await client().from('farms').update({ crop_season:stc.season||null }).eq('id',fid)).error; if(e) throw e; _cropSeasonSrv=_sj; } }   /* -474 (FR-006) */
       // settings: single row per farm
       { var _csRow=ccSettToDb(c,fid);   /* -454 (UK-012): skipped when unchanged, or untouched defaults never saved */
         if(!_srvOneSkip('crop_compliance_settings', _csRow, true)){
@@ -3136,6 +3139,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       comply[r.item_key]=o; });
     var _ciTitle={}; (ci.data||[]).forEach(function(r){ _ciTitle[r.item_key]=r.title||''; });
     _complyRtKey(comply, _ciTitle);   /* -394: Red Tractor under its own key */
+    _orMarketSrv=JSON.stringify((cfg.data&&cfg.data.orchard_market)||null);   /* -474 (FR-006) */
     return { blocks:blocks, pricing:pricing, sprayDiary:sprayDiary, removedSprays:removedSprays, harvest:harvest, removedHarvest:removedHarvest, comply:comply, market:(cfg.data&&cfg.data.orchard_market)||null };
   };
 
@@ -3214,9 +3218,10 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       const fid=farm.active(); if(!fid) return;
       const snap=JSON.stringify({m:stf.market});
       if(snap===_orCfgSnap) return;
+      if(JSON.stringify(stf.market||null)===_orMarketSrv){ _orCfgSnap=snap; return true; }   /* -474 (FR-006): the row already holds it */
       const e=(await client().from('farms').update({ orchard_market:stf.market||null }).eq('id',fid)).error;
       if(e) throw e;
-      _orCfgSnap=snap;
+      _orCfgSnap=snap; _orMarketSrv=JSON.stringify(stf.market||null);
       return true;
     }
   };
@@ -3370,14 +3375,25 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       var _xh={}, _E=stw.extra||{}; Object.keys(_E).forEach(function(L){ var m=_E[L]||{}; Object.keys(m).forEach(function(wid){ var e=m[wid]||{}, ot=Number(e.ot)||0, xm=Number(e.xm)||0;
         if(ot||xm){ var h=(_xh[L]=_xh[L]||{})[wid]={}; if(ot) h.ot=ot; if(xm) h.xm=xm; } }); });
       if(Object.keys(_xh).length) _cx.xh=_xh;
+      /* -474 (L3): the scheme's pension relief method (PAY-002) and each worker's details that have no workers column - date of
+         birth, pay history and back pay (JP-001), right-to-work check (JP-004), student loans (PAY-001) and the rest of WX_KEYS.
+         Written only when there are some, so a farm without them keeps the same row. */
+      Object.assign(_cx, wkSettExtra(stw));
       o.contract_extra=JSON.stringify(_cx); }
     return o; }
+  /* -474 (L3): worker fields carried in worker_settings.contract_extra.wx (no column of their own) */
+  var WX_KEYS=['dob','payHist','arrears','rtw','sl','niCat','appStart','payNo','payFreq','advCarry','holBook','holCarry','family'];
+  function wkSettExtra(stw){ var o={}; if(stw.penBasis==='netpay') o.pen='netpay';
+    var _wx={}; (stw.workers||[]).forEach(function(w){ var x=null; WX_KEYS.forEach(function(k){ var v=w[k]; if(v!=null && v!=='' && !(Array.isArray(v)&&!v.length)){ (x=x||{})[k]=v; } }); if(x) _wx[String(w.id)]=x; });
+    if(Object.keys(_wx).length) o.wx=_wx; return o; }
   function wkSettApply(stw, r){ if(!r) return;
     if(r.contract_extra){
       try{ var cx=(typeof r.contract_extra==='string')?JSON.parse(r.contract_extra):r.contract_extra;
         if(cx && cx.rates && typeof cx.rates==='object') stw.contractRates=cx.rates;
         if(cx && cx.extra && typeof cx.extra==='object'){ stw.contractTemplate=stw.contractTemplate||{}; stw.contractTemplate.extra=cx.extra; }
         if(cx) stw.paidBefore=(cx.pb && typeof cx.pb==='object') ? cx.pb : {};   /* -455 (UK-028) */
+        if(cx){ stw.penBasis=(cx.pen==='netpay')?'netpay':'ras';   /* -474 (L3) */
+          var _wx=(cx.wx && typeof cx.wx==='object')?cx.wx:{}; (stw.workers||[]).forEach(function(w){ var x=_wx[String(w.id)]||{}; WX_KEYS.forEach(function(k){ if(x[k]!=null) w[k]=x[k]; }); }); }
       }catch(e){}
     }
     if(r.nmw_rate!=null) stw.nmwRate=Number(r.nmw_rate);
@@ -3414,6 +3430,9 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   function payRunFromDb(r){ var o={ id:r.local_id, label:r.label||'', kind:r.kind||'', net:Number(r.net)||0, date:r.run_date||'' }; if(r.gross!=null)o.gross=Number(r.gross); if(r.employee_ni!=null)o.ni=Number(r.employee_ni); else if(r.uif!=null)o.ni=Number(r.uif); if(r.seasonal)o.seasonal=true;
     if(Array.isArray(r.lines)) o.lines=r.lines; if(r.paye!=null) o.paye=Number(r.paye); if(r.employer_ni!=null) o.employerNI=Number(r.employer_ni);
     if(r.ea_used!=null) o.eaUsed=Number(r.ea_used); if(r.employer_pension!=null) o.employerPension=Number(r.employer_pension);
+    /* -474 (PAY-005 class): employee_ni holds the run's NI total (employee + employer after the allowance); the employee's share
+       has no column, so it is worked back out - Tax & HMRC read it as 0 for every run loaded from the server. */
+    if(o.ni!=null && o.employerNI!=null) o.employeeNI=Math.round(Math.max(0, o.ni-Math.max(0, o.employerNI-(o.eaUsed||0)))*100)/100;
     return o; }
   function payAppliedRows(stw, fid){ var rows=[]; (stw.payRuns||[]).forEach(function(r){ (r.applied||[]).forEach(function(a){ rows.push({ farm_id:fid, run_local_id:String(r.id), worker_local_id:String(a.wid), adv_repaid:(a.advRepay!=null)?Number(a.advRepay):0, savings_in:(a.savings!=null)?Number(a.savings):0 }); }); }); return rows; }
 
@@ -3466,7 +3485,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     async saveAll(stw){
       if(!stw) return;
       const fid=farm.active(); if(!fid) return;
-      const snap=JSON.stringify({ w:stw.workers, s:[stw.nmwRate,stw.hoursWeek,stw.taxThreshold,(stw.compliance&&stw.compliance.levyRegistered),stw.contractTemplate,stw.contractRates,stw.paidBefore||null], p:stw.paye, b:stw.bonus, e:stw.extra, sd:stw.seasonal, r:stw.payRuns });
+      const snap=JSON.stringify({ w:stw.workers, s:[stw.nmwRate,stw.hoursWeek,stw.taxThreshold,(stw.compliance&&stw.compliance.levyRegistered),stw.contractTemplate,stw.contractRates,stw.paidBefore||null,stw.penBasis||null], p:stw.paye, b:stw.bonus, e:stw.extra, sd:stw.seasonal, r:stw.payRuns });
       if(snap===_wkSnap) return;
       { var _wsRow=wkSettToDb(stw,fid);   /* -454 (UK-012): not re-sent when it is the server's own row */
         if(!_srvOneSkip('worker_settings', _wsRow, null)){ const e=(await client().from('worker_settings').upsert(_wsRow,{onConflict:'farm_id'})).error; if(e) throw e; _srvOneWrote('worker_settings', _wsRow); } }
@@ -3679,6 +3698,17 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(typeof prefs.cph==='string' && prefs.cph.trim()) p.cphNumber = prefs.cph.trim().slice(0, 20);
     /* -473 (S1): the water licence year's first day ('MM-DD'). Farm-level, never queried: prefs, no SQL. */
     if(prefs.water && typeof prefs.water==='object' && /^\d{2}-\d{2}$/.test(String(prefs.water.yearStart||''))) p.waterYearStart = prefs.water.yearStart;
+    /* -474 (MON-03): each loan's rate history ({id:{rates:[{from,was}]}}), so a rate change never rewrites past months' interest.
+       Farm-level, never queried: prefs, no SQL (the loans table has no column for it). */
+    if(prefs.loans && typeof prefs.loans==='object') p.loanMeta = prefs.loans;
+    /* -474 (TAX-006): a company's associated companies and a short accounting period (corporation tax limits). Prefs, no SQL. */
+    /* -474 (JT-05): the company's first day, and the business type of the years before it. Prefs, no SQL. */
+    if(prefs.ent && typeof prefs.ent==='object' && /^\d{4}-\d{2}-\d{2}$/.test(String(prefs.ent.from||''))){ p.companyFrom = prefs.ent.from; p.entityBefore = (prefs.ent.before==='partnership')?'partnership':'sole'; }
+    if(prefs.basis && typeof prefs.basis==='object') p.basisYears = prefs.basis;   /* -474 (JT-07): each past tax year's profit basis */
+    if(prefs.oth && typeof prefs.oth==='object') p.otherIncome = prefs.oth;   /* -474 (UCA-07): other income and tax taken, by tax year */
+    if(typeof prefs.trade==='string' && /^\d{4}-\d{2}-\d{2}$/.test(prefs.trade)) p.tradeFrom = prefs.trade;   /* -474 (UCB-05) */
+    if(typeof prefs.lossClaim==='boolean') p.lossClaim = prefs.lossClaim;   /* -474 (UCB-02) */
+    if(prefs.ct && typeof prefs.ct==='object'){ if(+prefs.ct.assoc>0) p.ctAssoc = +prefs.ct.assoc; if(+prefs.ct.months>0 && +prefs.ct.months<12) p.ctMonths = +prefs.ct.months; }
     return p;
   }
   function _profPrefsNext(prev, st){
@@ -3695,6 +3725,13 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
        must not wipe the holding's number. A CPH kept only in a browser before -448 goes up on its first save. */
     if(st && typeof st.cphNumber==='string' && st.cphNumber.trim()){ next.cph = st.cphNumber.trim().slice(0, 20); has=true; }
     if(st && typeof st.waterYearStart==='string' && /^\d{2}-\d{2}$/.test(st.waterYearStart)){ next.water = { yearStart: st.waterYearStart }; has=true; }   /* -473 (S1) */
+    if(st && st.loanMeta && typeof st.loanMeta==='object'){ next.loans = st.loanMeta; has=true; }   /* -474 (MON-03) */
+    if(st && st.basisYears && typeof st.basisYears==='object'){ next.basis = st.basisYears; has=true; }   /* -474 (JT-07) */
+    if(st && st.otherIncome && typeof st.otherIncome==='object'){ next.oth = st.otherIncome; has=true; }   /* -474 (UCA-07) */
+    if(st && st.tradeFrom!==undefined){ next.trade = st.tradeFrom||null; has=true; }   /* -474 (UCB-05) */
+    if(st && typeof st.lossClaim==='boolean'){ next.lossClaim = st.lossClaim; has=true; }   /* -474 (UCB-02) */
+    if(st && st.companyFrom!==undefined){ next.ent = st.companyFrom ? { from: st.companyFrom, before: st.entityBefore||'sole' } : null; has=true; }   /* -474 (JT-05) */
+    if(st && (st.ctAssoc!=null || st.ctMonths!=null)){ next.ct = { assoc: +st.ctAssoc||0, months: +st.ctMonths||12 }; has=true; }   /* -474 (TAX-006) */
     return has ? next : null;
   }
 
@@ -4514,7 +4551,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   function tbTestToDb(t, fid){
     var f = t.file || null, path = (f && f.url && !/^data:/.test(String(f.url))) ? String(f.url) : null;
     var marks = {}, bk = (t.booked === true);
-    ['setLast', 'prevLast', 'setRestriction', 'prevRestriction', 'reactors', 'group', 'groupName', 'readDate', 'booked', 'lifted'].forEach(function(k){ if(t[k] !== undefined) marks[k] = t[k]; });
+    ['setLast', 'prevLast', 'setRestriction', 'prevRestriction', 'reactors', 'reactorTags', 'reactorsOut' /* -474 (JF-05) */, 'group', 'groupName', 'readDate', 'booked', 'lifted'].forEach(function(k){ if(t[k] !== undefined) marks[k] = t[k]; });
     if(bk) marks.result = null;
     var row = { farm_id: fid, local_id: String(t.id), test_date: _d(t.date) /* the day the test was injected */, type: _in(t.type, _TB_TYPES), result: bk ? null : _in(t.result, _TB_RES),
              whole_herd_restricted: (!bk && t.result === 'Inconclusive') ? _b(t.herdRestricted) : null, whole_herd: t.wholeHerd === true ? true : null,
@@ -5172,7 +5209,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
                 _f394: { capCols: CAP_COLS,
                          caps: function(){ return { CAN_WKR_END:CAN_WKR_END, CAN_PE_PARTDAYS:CAN_PE_PARTDAYS, CAN_BLOCK_SPACING:CAN_BLOCK_SPACING, CAN_FARM_ALERTS:CAN_FARM_ALERTS, CAN_PLANEVT_FC:CAN_PLANEVT_FC, CAN_WKS_EXTRA:CAN_WKS_EXTRA }; },
                          wkrToDb: wkrToDbFull, wkrFromDb: wkrFromDb, payrollRows: wkPayrollRows, payrollMaps: wkPayrollToMaps,
-                         settToDb: wkSettToDb, settApply: wkSettApply, obToDb: obToDb, obFromDb: obFromDb,
+                         settToDb: wkSettToDb, settApply: wkSettApply, settExtra: wkSettExtra,   /* -474 (L3) */ obToDb: obToDb, obFromDb: obFromDb,
                          evtToDb: planEvtToDb, evtFromDb: planEvtFromDb, alertsClean: _alertsClean,
                          migSpacing: _migSpacing, migAlerts: _migAlerts, migKey: _migKey, complyRtKey: _complyRtKey,
                          profileSnapFields: function(st){ return (CAN_FARM_ALERTS && Array.isArray(st && st.priceAlerts)) ? { price_alerts: _alertsClean(st.priceAlerts) } : {}; } },

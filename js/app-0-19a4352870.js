@@ -1,0 +1,1 @@
+function ukLocalISO(d){d=d instanceof Date?d:new Date(d);if(isNaN(d))return"";return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}window.ukLocalISO=ukLocalISO;

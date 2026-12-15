@@ -32,7 +32,7 @@
   function D(x) { try { return x ? (typeof W.dispDate === 'function' ? W.dispDate(String(x).slice(0, 10)) : String(x).slice(0, 10)) : ''; } catch (er) { return x || ''; } }
   function pl(n, one, many) { n = Math.round(Number(n) || 0); return N(n) + ' ' + (n === 1 ? one : (many || one + 's')); }
   function pill(st) { return '<span class="sus-st ' + st[0] + '">' + e(st[1]) + '</span>'; }
-  function txnIso(d) { try { if (typeof W.aiTxnISO === 'function') return W.aiTxnISO(d) || ''; } catch (er) {} var t = Date.parse(d); return isNaN(t) ? '' : new Date(t).toISOString().slice(0, 10); }
+  function txnIso(d) { try { if (typeof W.aiTxnISO === 'function') return W.aiTxnISO(d) || ''; } catch (er) {} var t = Date.parse(d); return isNaN(t) ? '' : (W.ukLocalISO ? W.ukLocalISO(new Date(t)) : new Date(t).toISOString().slice(0, 10)); }
   function code(h) { return h ? String(h).slice(0, 4) + ' ' + String(h).slice(4, 8) + ' ' + String(h).slice(8, 12) : ''; }
   var _ui = { ov: null, uid: null };
 
@@ -115,7 +115,11 @@
       if (X && X.has && X.rec.crops.length) s.table = { head: ['Crop', 'Area, ha', 'Allowed, kg N/ha', 'Applied, kg N/ha'], rows: X.rec.crops.map(function (k) { return [k.label, Math.round(k.area * 10) / 10, k.limitKgHa == null ? '' : Math.round(k.limitKgHa), Math.round(k.appliedKgHa)]; }) };
       /* -446 (web test P0-4): the pack for an inspector carries every closed-period application with no lawful route, as recorded */
       if (X && X.rec && X.rec.breaches && X.rec.breaches.length) { X.rec.breaches.forEach(function (b) { s.notes.push('Spread in a closed period: ' + D(b.date) + ', ' + (b.fieldName || 'a field') + (b.product ? ', ' + b.product : '') + ' (closed ' + D(b.from) + ' to ' + D(b.to) + '; ' + b.reasonWords + ').'); }); } }
-    else if (key === 'soil') { var t = tileK(c, 's'), S0 = c.n && c.n.soil; fill(t); s.ready = S0 ? (S0.due + S0.missing ? 'part' : 'ready') : 'missing'; }
+    else if (key === 'soil') { var t = tileK(c, 's'), S0 = c.n && c.n.soil; fill(t); s.ready = S0 ? (S0.due + S0.missing ? 'part' : 'ready') : 'missing';
+      /* -474 (JF-19): the pack's soil section was one sentence; it carries each field's last test and its results, as Soil tests shows */
+      if (S0 && S0.fields && S0.fields.length) { var st0 = ((S() && S().soilTests) || []).filter(function (x) { return x && !x.removed; });
+        s.table = { head: ['Field', 'Last test', 'pH', 'P Index', 'K Index', 'Mg Index', 'Next due'], rows: S0.fields.map(function (f) { var x = st0.filter(function (z) { return String(z.land) === String(f.id) && z.on === f.last; })[0] || {};
+          return [f.name, f.last ? D(f.last) : 'No test', x.ph != null ? N(x.ph, 1) : '', x.p != null ? x.p : '', x.k != null ? x.k : '', x.mg != null ? x.mg : '', f.dueOn ? D(f.dueOn) : '']; }) }; } }
     else if (key === 'urea') { var X2 = c.n; if (c.nation !== 'E') { s.big = 'Not used here'; s.line = 'The Red Tractor urea standard is for England.'; }
       else if (!X2 || X2.member !== true) { s.big = X2 && X2.member === false ? 'Not a Red Tractor member' : 'Red Tractor membership not answered'; s.line = 'Answer it in Crops, Compliance.'; }
       else { var fl = X2.urea.filter(function (u) { return u.flagged; }); s.ready = 'ready'; s.big = fl.length ? pl(fl.length, 'application') + ' of untreated urea outside 15 January to 31 March' : 'No untreated urea outside 15 January to 31 March'; s.status = fl.length ? 'Check' : 'Within the standard'; s.line = 'Checked on the date it was spread, never the invoice date. A Red Tractor standard, not law.';
@@ -253,7 +257,7 @@
     var add = L.askers.filter(function (a) { return a.kind !== 'law' && !have[a.id] && (!a.nations || a.nations.indexOf(c.nation) >= 0); });
     if (add.length) h += '<div class="sus-card"><h3>Add someone</h3><p class="sus-mini">Someone asking who is not found in your records. Their requirements come from the list below; claims without a dated source are not shown until one is found.</p><div class="sus-bt"><label class="sus-f"><span>Who</span><select id="sus-ask-add"><option value="">Choose…</option>' +
       add.map(function (a) { return '<option value="' + e(a.id) + '">' + e(a.name + ' (' + (KIND[a.kind] || a.kind).toLowerCase() + ')') + '</option>'; }).join('') + '</select></label><button class="btn-sec sm" data-sk="add">Add</button></div></div>';
-    var KU = W.susShareKeepUntil || function () { return null; }, tday = A().today ? A().today() : new Date().toISOString().slice(0, 10);
+    var KU = W.susShareKeepUntil || function () { return null; }, tday = A().today ? A().today() : (W.ukLocalISO ? W.ukLocalISO(new Date()) : new Date().toISOString().slice(0, 10));
     var log = consents().filter(function (x) { var k = KU(x); return !k || k >= tday; }).slice().sort(function (a, b) { return String(b.sentAt) < String(a.sentAt) ? -1 : 1; });
     h += '<div class="sus-card" id="sus-ask-log"><h3>What you have shared</h3>' + (log.length ? '<div class="sus-scroll"><table class="sus-t"><tr><th>When</th><th>To</th><th>Records</th><th>Format</th><th>Preview code</th><th>Now</th><th>Kept until</th></tr>' + log.map(function (x) {
         return '<tr><td>' + e(D(x.sentAt)) + '</td><td>' + e(x.recipient) + '</td><td>' + e((x.labels || x.records || []).join('; ')) + '</td><td>' + e(FMT[x.format] || x.format) + '</td><td><code>' + e(code(x.hash)) + '</code></td><td>' +

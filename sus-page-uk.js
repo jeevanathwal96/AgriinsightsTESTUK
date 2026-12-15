@@ -304,8 +304,10 @@
         /* -447 (web test P1-14): an NVZ answer belongs to the nation it was given under. The farm's nation changed since: asked again
            (nvzSeen remembers the nation and the answer; a new answer, here or in Rainfall, takes the current nation). */
         if ((nv.inNvz === true || nv.inNvz === false) && nv.editable !== false) { var nk0 = nationKey(), sn = st.nvzSeen;
-          if (!sn || sn.v !== nv.inNvz) { st.nvzSeen = { n: nk0, v: nv.inNvz }; nvzSeenSave(); }
-          else if (sn.n && nk0 && sn.n !== nk0) nv = Object.assign({}, nv, { inNvz: null, how: 'other-nation', was: sn.n }); }
+          /* -474 (SUS-13): each nation's answer is kept (nvzSeen.by), so England's comes back after a switch to Scotland and back */
+          var by0 = (sn && sn.by) || {};
+          if (!sn || sn.v !== nv.inNvz) { by0[nk0] = nv.inNvz; st.nvzSeen = { n: nk0, v: nv.inNvz, by: by0 }; nvzSeenSave(); }
+          else if (sn.n && nk0 && sn.n !== nk0) nv = (by0[nk0] === true || by0[nk0] === false) ? Object.assign({}, nv, { inNvz: by0[nk0], how: 'confirmed' }) : Object.assign({}, nv, { inNvz: null, how: 'other-nation', was: sn.n }); }
         return nv.inNvz === null && st.nvzAsk === 'unsure' ? Object.assign({}, nv, { inNvz: true, assumed: true, how: 'unsure' }) : nv; })(),   /* -440 (UX-09) */
       soil: (W.ST_RAIN && W.ST_RAIN.soils === 'sandy') ? 'sandy' : 'other',
       inv: (S() ? S().inventory : []).slice(), taskStates: taskStates(),
@@ -379,7 +381,7 @@
     if (sheep && !savedInv) { var R0 = E.sheepReturn(inp.nation, inp.today, L); if (R0 && R0.year !== inp.year) { var sv2 = inp.inv.filter(function (x) { return +x.year === +R0.year; })[0]; if (sv2) { savedInv = { year: sv2.year, ewes: sv2.ewes, rams: sv2.rams, other: sv2.other, goats: sv2.goats, counted_on: sv2.countedOn, filed_on: sv2.filedOn, filed_via: sv2.filedVia }; sheep = E.sheepReturnPrefill(inp.nation, inp.today, man.records, savedInv, L); } } }
     /* -472 (D4a): the sample farm sends its inventory return on time, as the rest of the app already says (ukInvDemoSent: the
        bell, the fix-it list, Livestock). With Sustainability on for the sample, its job read "20 days over" in January. */
-    var demoFiled = function (x) { if (x && !x.filed && x.dates && typeof W.ukInvDemoSent === 'function' && W.ukInvDemoSent(x.dates)) { var f = new Date(x.dates.countFrom + 'T12:00:00'); f.setDate(f.getDate() + 14); var fi = f.toISOString().slice(0, 10); x.filed = true; x.filed_on = fi < x.dates.dueBy ? fi : x.dates.dueBy; x.filed_via = 'online'; } return x; };
+    var demoFiled = function (x) { if (x && !x.filed && x.dates && typeof W.ukInvDemoSent === 'function' && W.ukInvDemoSent(x.dates)) { var f = new Date(x.dates.countFrom + 'T12:00:00'); f.setDate(f.getDate() + 14); var fi = (W.ukLocalISO ? W.ukLocalISO(f) : f.toISOString().slice(0, 10)); x.filed = true; x.filed_on = fi < x.dates.dueBy ? fi : x.dates.dueBy; x.filed_via = 'online'; } return x; };
     demoFiled(sheep);
     if (sheep) { sheep.estimate.goats = gbGoats; if (sheep.counted) sheep.counted.goats = savedInv && savedInv.goats != null ? Math.max(0, Number(savedInv.goats) || 0) : gbGoats; sheep.goats = gbGoats > 0 || !!(sheep.counted && sheep.counted.goats); }
     var need = setupNeeds(inp, man);
@@ -404,6 +406,11 @@
                 holdingHa: inp.holdingHa, grossHa: inp.grossHa, notCountHa: inp.notCountHa, inputs: inp, hash: key, law_set: inp.law, factor_set: inp.fac };
     /* Phase 4: farm health (footprint, energy, water, nature, targets), from the same inputs, in the same object */
     try { val.h = (typeof W.susHealthCompute === 'function') ? W.susHealthCompute(val) : null; } catch (er) { console.warn('sustainability health', er); val.h = null; }
+    /* -474 (SUS-02): meter readings over the nation's line with no licence recorded: a job, in the one list */
+    try { var wa = val.h && val.h.waterAsk; if (wa) { var wj = { local_id: 'water-licence:' + inp.year, rule_id: 'water-licence', kind: 'law', area: 'crops',
+        title: wa.licence ? 'Water: you may need an abstraction licence' : 'Water: you may need to register your abstraction',
+        why: 'Your meter readings show up to ' + Math.round(wa.peak) + ' m³ a day and no licence is recorded. ' + wa.label + '. If you have a licence or registration, add it in Crops, Compliance.' + (wa.cite && wa.cite.source ? ' (' + wa.cite.source + ')' : ''), due: null, cta: 'crops' };
+      E.jobState(wj, (inp.taskStates || {})[wj.local_id], inp.today); jobs.push(wj); } } catch (er) { console.warn('water licence job', er); }
     _cache = { key: key, val: val };
     persistResults(val);
     return val;
@@ -511,6 +518,8 @@
     var c = compute();
     if (!c || c.loading) { el.innerHTML = '<div class="sus-card"><p class="sus-mini">Loading the legal tables…</p></div>'; return; }
     try { if (typeof W.d8SusTargets === 'function' && W.d8SusTargets()) { _cache.key = null; c = compute(); } } catch (er) {}   /* -473 (S3): the sample's targets, from its own baseline */
+    /* -474 (SUS-12): behind the Northern Ireland gate there is nothing to print or profile - the two header buttons went nowhere */
+    ['print', 'profile'].forEach(function (k) { var b = document.querySelector('#pg-sustain [data-sa="' + k + '"]'); if (b) b.style.display = (c.blocked === 'ni') ? 'none' : ''; });
     if (c.blocked === 'ni') { el.innerHTML = '<div class="sus-card"><b>Northern Ireland is not in the pilot yet.</b><p class="sus-mini">The Northern Ireland tables are being checked again against the new Nutrients Action Programme before they are shown to a farm.</p></div>'; return; }
     if (c.missing === 'nation') { el.innerHTML = '<div class="sus-card"><b>Which nation is the farm in?</b><p class="sus-mini">The rules differ in England, Wales, Scotland and Northern Ireland. Set the region in Settings.</p><button class="btn-sec" onclick="nav(\'settings\')">Open Settings</button></div>'; return; }
     if (c.refused) { el.innerHTML = '<div class="sus-card"><p class="sus-mini">Nothing to show yet.</p></div>'; return; }
@@ -1025,7 +1034,8 @@
       case 'go': case 'jobgo': goTo(v); return;
       case 'job': var p = v.split('|'); taskSet(p[0], p[1]); return;
       case 'nvz': if (v === 'unsure') { st.nvzAsk = 'unsure'; _cache.key = null; save(); setupRender(); redraw(); return; } st.nvzAsk = null;   /* -440 (UX-09): "Not sure" is an answer; the NVZ rules apply until it is known */
-        st.nvzSeen = { n: nationKey(), v: v === 'yes' }; save();   /* -447 (P1-14): answered for this nation */
+        var _nb = (st.nvzSeen && st.nvzSeen.by) || {}; _nb[nationKey()] = (v === 'yes');   /* -474 (SUS-13): kept per nation */
+        st.nvzSeen = { n: nationKey(), v: v === 'yes', by: _nb }; save();   /* -447 (P1-14): answered for this nation */
         if (typeof W.rnSetNvz === 'function') W.rnSetNvz(v); else { W.ST_RAIN.nvz = v === 'yes'; W.ST_RAIN.prefsSet = true; } try { if (W.ST_CROP && W.ST_CROP.compliance) W.ST_CROP.compliance.nvzInZone = (v === 'yes'); } catch (er) {} _cache.key = null; setupRender(); redraw(); return;
       case 'szone': if (typeof W.rnSetScotZone === 'function') W.rnSetScotZone(v); else if (W.ST_RAIN) { W.ST_RAIN.scotZone = v; W.ST_RAIN.prefsSet = true; } _cache.key = null; setupRender(); redraw(); return;   /* -445 (decision 3): saved in farms.rain_prefs through the merge RPC */
       case 'rent': st.rentedAsk = v; if (v !== 'yes') st.rentedHa = st.rentedHa || null; save(); setupRender(); return;

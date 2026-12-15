@@ -2077,7 +2077,8 @@
       var a = rs[i - 1], b = rs[i], d = b.m3 - a.m3, days = daysBetween(a.date, b.date); if (days <= 0) continue;
       if (d < 0) { resets++; continue; }
       peak = Math.max(peak, d / days);
-      var lo = a.date > s ? a.date : s, hi = b.date < e ? b.date : e, part = hi > lo ? daysBetween(lo, hi) : 0; if (part > 0) { used += d * part / days; gaps++; }
+      /* -474 (SUS-06): the year runs to the START of the next licence year, so its last day counts (was cut at e, one day short) */
+      var eX = (y + 1) + '-' + ys, lo = a.date > s ? a.date : s, hi = b.date < eX ? b.date : eX, part = hi > lo ? daysBetween(lo, hi) : 0; if (part > 0) { used += d * part / days; gaps++; }
     }
     var auth = num(inp.authorisedM3), inYear = rs.filter(function (r) { return r.date >= s && r.date <= e; }).length;
     var rule = A ? { licenceOver: A.licence_over ? A.licence_over.value : null, notifyOver: A.notify_over ? A.notify_over.value : null, label: A.licence_over ? A.licence_over.label : null, notifyLabel: A.notify_over ? A.notify_over.label : null, cite: cite(A.licence_over), status: A.licence_over ? A.licence_over.status : null } : null;

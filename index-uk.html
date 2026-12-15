@@ -7,7 +7,7 @@
 
 <meta name="description" content="AgriInsights UK — making farm finances simple for UK farmers. Track costs, plan your season, stay ready for Making Tax Digital and keep your farm records straight."/>
 <meta name="theme-color" content="#1B4332"/>
-<meta name="ai-build" content="uk-2026-12-07-473"/>
+<meta name="ai-build" content="uk-2026-12-14-474"/>
 <meta name="color-scheme" content="light"/>
 <meta property="og:title" content="AgriInsights — Making Farm Finances Simple"/>
 <meta property="og:description" content="The farm finance app built for UK farmers. Track every pound, plan your season, stay MTD-ready — all in one place."/>
@@ -31,20 +31,21 @@
 <script defer src="vendor/chart.umd.js"></script>
 
 <script src="vendor/supabase.js"></script>
-<script src="ai-data-uk.js?v=uk172"></script>
-<script src="ai-auth-uk.js?v=uk122"></script>
+<script src="ai-data-uk.js?v=uk173"></script>
+<script src="ai-auth-uk.js?v=uk123"></script>
 
-<script src="sus-engine-uk.js?v=uk17"></script>
-<script src="js/app-0-980fa50b67.js"></script>
-<script src="js/app-1-1baadcef74.js"></script>
+<script src="sus-engine-uk.js?v=uk18"></script>
+<script src="js/app-0-19a4352870.js"></script>
+<script src="js/app-1-0a21d34f0a.js"></script>
+<script src="js/app-2-1baadcef74.js"></script>
 
-<script src="sus-page-uk.js?v=uk23"></script>
+<script src="sus-page-uk.js?v=uk24"></script>
 
-<script src="sus-health-uk.js?v=uk9"></script>
+<script src="sus-health-uk.js?v=uk10"></script>
 
-<script src="sus-asks-uk.js?v=uk7"></script>
+<script src="sus-asks-uk.js?v=uk8"></script>
 
-<script src="sus-register-uk.js?v=uk4"></script>
+<script src="sus-register-uk.js?v=uk5"></script>
 <link rel="stylesheet" href="fonts.css"/>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -3907,6 +3908,7 @@ body.aicg-open .aidl-bg{z-index:100001}
 
 #undo-toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);z-index:6000;background:#111827;color:#fff;border-radius:10px;padding:12px 16px;display:flex;align-items:center;gap:12px;min-width:280px;max-width:360px;box-shadow:0 4px 20px rgba(0,0,0,.3);transition:opacity .3s;pointer-events:all}
 #undo-toast.hidden{opacity:0;pointer-events:none}
+@media (min-width:900px){#undo-toast{left:24px;bottom:24px;transform:none}}   
 .undo-msg{flex:1;font-size:13px;font-weight:600}
 .undo-timer{font-size:12px;color:rgba(255,255,255,.5);width:14px;text-align:right}
 .undo-btn{background:#40916C;color:#fff;border:none;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap}
@@ -9057,7 +9059,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
     <div class="tcc-h" id="tcc-h">Overview complete!</div>
     <div class="tcc-p" id="tcc-p">You’ve seen the whole app. Every tab also has its own <b>detailed walkthrough</b> — handy when you want to go deeper on Crops, Money Flow or Compliance.</div>
     
-    <div class="tcc-hl"><span aria-hidden="true">&#x1F5FA;&#xFE0F;</span><span>Tap the <b>map button</b> in the bottom-right corner any time — it lists every tab’s walkthrough, so you can open the one you want.</span></div>
+    <div class="tcc-hl"><span aria-hidden="true">&#x1F5FA;&#xFE0F;</span><span>Click the <b>map button</b> in the bottom-right corner any time — it lists every tab’s walkthrough, so you can open the one you want.</span></div>
     <div class="tcc-row">
       <button class="tcc-b1" id="tcc-b1" onclick="tourCompleteDemoNow()">Demo this page now</button>
       <button class="tcc-b2" onclick="tourCompleteClose()">Got it</button>
@@ -9113,7 +9115,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
   </div>
   <div class="sb-foot">
-    <div class="offline"><div class="ot"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M1.3 7.8C2.5 6.6 4 5.7 5.7 5.2"/><path d="M22.6 7.8C21.4 6.6 19.9 5.7 18.2 5.2"/><path d="M12 12a2 2 0 100 4 2 2 0 000-4z"/><path d="M5 12.5C6.3 11 8.4 10 12 10s5.7 1 7 2.5"/></svg><span data-t="offline.title">Offline Mode</span></div><div class="os" data-t="offline.sub">Working offline. Data syncs when online.</div></div>
+    <div class="offline"><div class="ot"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M1.3 7.8C2.5 6.6 4 5.7 5.7 5.2"/><path d="M22.6 7.8C21.4 6.6 19.9 5.7 18.2 5.2"/><path d="M12 12a2 2 0 100 4 2 2 0 000-4z"/><path d="M5 12.5C6.3 11 8.4 10 12 10s5.7 1 7 2.5"/></svg><span class="ot-t">Online</span></div><div class="os" data-t="offline.sub">Working offline. Data syncs when online.</div></div>
     <div class="contact-card"><div class="contact-bar"><svg viewBox="0 0 40 24" width="60" style="opacity:.3"><circle cx="14" cy="12" r="8" fill="white"/><rect x="24" y="7" width="14" height="10" rx="3" fill="white"/></svg></div><div class="contact-body"><div class="ct">Need help?</div><div class="cs">Talk to a real person who understands farming.</div><div class="btn-contact" onclick="aiContactSupport()">Contact Support</div></div></div>
   </div>
 </aside>
@@ -9578,6 +9580,8 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
           <div class="tc on" data-st="Crops" onclick="setSaleType('Crops')"><div class="tc-icon g"><svg viewBox="0 0 24 24"><path d="M12 4v17"/><path d="M12 9c0-2.6 2-4.4 4.6-4.4C16.6 7.2 14.6 9 12 9z"/><path d="M12 12c0-2.6-2-4.4-4.6-4.4C7.4 10.2 9.4 12 12 12z"/><path d="M12 15c0-2.6 2-4.4 4.6-4.4C16.6 13.2 14.6 15 12 15z"/><path d="M12 18c0-2.6-2-4.4-4.6-4.4C7.4 16.2 9.4 18 12 18z"/></svg></div><div class="tc-name">Crops</div><div class="tc-sub">Wheat, barley, oilseed rape</div></div>
           <div class="tc" data-st="Fruit" onclick="setSaleType('Fruit')"><div class="tc-icon o"><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="7.5"/><path d="M12 6.5V14M5 11.5h14"/><path d="M12 6.5c.4-2.2 2.2-3.5 4.2-3.5-.2 2.1-1.8 3.4-3.6 3.6"/></svg></div><div class="tc-name">Fruit &amp; Veg</div><div class="tc-sub">Top fruit, apples, berries, veg</div></div>
           <div class="tc" data-st="Livestock" onclick="setSaleType('Livestock')"><div class="tc-icon br"><svg viewBox="0 0 24 24"><ellipse cx="13" cy="9.8" rx="6.2" ry="3.5"/><ellipse cx="5.3" cy="9" rx="2.8" ry="2.4"/><ellipse cx="3.1" cy="10.7" rx="1.5" ry="1.1"/><path d="M3.9 6.7C3.6 5.7 3.9 4.9 4.7 4.8"/><path d="M6.8 6.9C7.1 5.9 7.8 5.6 8.5 5.9"/><path d="M8.6 13.1V19M10.8 13.3V19M16 13.3V19M18.2 12.8V19"/><path d="M19.1 7.7C20.7 8.2 21.2 10.5 20 12.4"/></svg></div><div class="tc-name">Livestock</div><div class="tc-sub">Cattle, Sheep, Pigs</div></div>
+          <div class="tc" data-st="Milk" onclick="setSaleType('Milk')"><div class="tc-icon b"><svg viewBox="0 0 24 24"><path d="M9 2h6v4l2 3v12a1 1 0 01-1 1H8a1 1 0 01-1-1V9l2-3z"/><path d="M7 12h10"/></svg></div><div class="tc-name">Milk &amp; eggs</div><div class="tc-sub">Milk cheque, eggs</div></div>
+          <div class="tc" data-st="Shop" onclick="setSaleType('Shop')"><div class="tc-icon o"><svg viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg></div><div class="tc-name">Farm shop</div><div class="tc-sub">Daily or weekly takings</div></div>
           <div class="tc" data-st="Agritourism" onclick="setSaleType('Agritourism')"><div class="tc-icon b"><svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></div><div class="tc-name">Agritourism</div><div class="tc-sub">Farm stays, Tours</div></div>
           <div class="tc" data-st="Rental" onclick="setSaleType('Rental')"><div class="tc-icon o"><svg viewBox="0 0 24 24"><circle cx="7.8" cy="7.8" r="4.3"/><path d="M10.9 10.9L19.5 19.5"/><path d="M17 17l2.2-2.2"/><path d="M14.8 14.8l1.8-1.8"/></svg></div><div class="tc-name">Rental</div><div class="tc-sub">Land, Buildings, Equipment</div></div>
           <div class="tc" data-st="Subsidies" onclick="setSaleType('Subsidies')"><div class="tc-icon p"><svg viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M5 21V10.5M9.4 21V10.5M14.6 21V10.5M19 21V10.5"/><path d="M3.5 10.5L12 4l8.5 6.5Z"/></svg></div><div class="tc-name">Subsidies</div><div class="tc-sub">Government grants, support</div></div>
@@ -9601,6 +9605,13 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
           <input id="ai-amt" type="number" placeholder="0" style="font-size:15px;font-weight:700" oninput="updateSaleSummary()"/>
           <div id="ai-amt-hint" style="font-size:12px;color:var(--t3);margin-top:3px"></div>
         </div>
+        <details id="ai-ded" style="margin-bottom:12px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--gd)">Deductions on this statement (optional)</summary>
+          <div style="font-size:12px;color:var(--t3);margin:4px 0 8px">For a mart, packhouse or buyer’s statement: put the full sale value above, and what they took off here. Each is saved as its own cost, so turnover is the full value and the costs (and their VAT) are not lost.</div>
+          <div class="fg2"><div><label>Levy (£)</label><input id="ai-ded-levy" type="number" placeholder="0" step="0.01"/></div><div><label>Haulage (£)</label><input id="ai-ded-haul" type="number" placeholder="0" step="0.01"/></div></div>
+          <div class="fg2"><div><label>Commission (£)</label><input id="ai-ded-comm" type="number" placeholder="0" step="0.01"/></div><div><label>Other (£)</label><input id="ai-ded-oth" type="number" placeholder="0" step="0.01"/></div></div>
+        </details>
+        <div id="ai-let-row" style="display:none;margin-bottom:12px"><label>Is it let for a year or more?</label><select id="ai-let-long" onchange="sa103RenderIncome()"><option value="">Choose…</option><option value="no">No - a grazing licence or a let of under a year (farm income)</option><option value="yes">Yes - a year or more, an FBT, a wayleave, a mast, or a holiday let (property income)</option></select><div style="font-size:12px;color:var(--t3);margin-top:3px">A let of a year or more is property income on your SA105, not farm profit (HMRC BIM55060). A grazing licence under a year stays farm income (BIM55065).</div></div>
+        <div id="ai-vat-row" style="margin-bottom:12px"><label>VAT you charged (optional)</label><select id="ai-vat"><option value="">As the category says</option><option value="std">Standard 20%</option><option value="red">Reduced 5%</option><option value="zero">Zero-rated</option><option value="exmt">Exempt</option><option value="none">No VAT (outside the scope)</option></select><div style="font-size:12px;color:var(--t3);margin-top:3px">Pick it when this sale’s VAT differs from the usual for the category. Your VAT return uses it.</div></div>
         <div style="font-size:12px;color:var(--t3);margin-bottom:14px" id="ai-auto-hint">Total is calculated automatically.</div>
         <div class="form-step">3. How often is this sale?</div>
         <div class="freq-cards">
@@ -9873,6 +9884,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
           <div><label>Quantity (optional)</label><input id="ae-qty" type="number" placeholder="Qty"/></div>
           <div><label>Unit</label><select id="ae-unit"><option>unit</option><option>litre</option><option>kg</option><option>tonne</option><option>hour</option></select></div>
         </div>
+        <div id="ae-vat-row" style="margin-bottom:12px"><label>VAT on the invoice (optional)</label><select id="ae-vat"><option value="">As the category says</option><option value="std">Standard 20%</option><option value="red">Reduced 5%</option><option value="zero">Zero-rated</option><option value="exmt">Exempt</option><option value="none">No VAT (outside the scope)</option></select><div style="font-size:12px;color:var(--t3);margin-top:3px">Pick it when the invoice shows a different VAT from the usual for this category. Your VAT return uses it.</div></div>
         <div class="form-step">3. How often is this expense?</div>
         <div class="freq-cards">
           <div class="fc on" data-ef="One-off" onclick="setExpFreq('One-off')"><div class="fc-radio"><div class="fc-dot"></div></div><div class="fc-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div><div><div class="fc-name">One-off</div><div class="fc-desc">A one-time expense.</div></div></div>
@@ -9966,7 +9978,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 .or-arow{display:flex;gap:11px;padding:11px 0;border-bottom:1px solid var(--br2);align-items:flex-start}
 .or-arow:last-child{border-bottom:none}
 .or-adot{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
-.or-adot.amber{background:#FAEEDA}.or-adot.blue{background:#E6F0FB}.or-adot.green{background:var(--gp)}
+.or-adot.amber{background:#FAEEDA}.or-adot.red{background:#FDECEA}.or-adot.blue{background:#E6F0FB}.or-adot.green{background:var(--gp)}
 .or-atext{font-size:13px;color:var(--t2);line-height:1.45}
 .or-atext b{color:var(--t1)}
 .or-te-box{background:#fff;border:1px solid var(--br);border-radius:14px;padding:13px 14px;margin-bottom:10px}
@@ -9984,7 +9996,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
           <div>
             <label>Paid with</label>
             <div class="ae-m3" id="ae-m3">
-              <div class="ae-mbtn on" data-m="bank" onclick="aeSetMethod('bank')"><div class="ic">💵</div><div class="nm">Bank</div></div>
+              <div class="ae-mbtn on" data-m="bank" onclick="aeSetMethod('bank')"><div class="ic">🏦</div><div class="nm">Bank</div></div>
               <div class="ae-mbtn" data-m="cash" onclick="aeSetMethod('cash')"><div class="ic">💵</div><div class="nm">Cash</div></div>
               <div class="ae-mbtn" data-m="coop" onclick="aeSetMethod('coop')"><div class="ic">🌾</div><div class="nm">Merchant</div></div>
             </div>
@@ -9999,7 +10011,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
               <div id="ae-coop-src" style="display:none;margin-top:10px">
                 <div class="ae-coop-lbl" style="margin-bottom:6px">Paid from</div>
                 <div id="ae-coop-srcseg" style="display:flex;background:#fff;border:1.5px solid var(--br2);border-radius:10px;padding:3px;gap:3px">
-                  <button type="button" class="on" data-s="bank" onclick="aeSetPaySrc('bank')" style="flex:1;border:none;background:none;font-family:inherit;font-size:11.5px;font-weight:800;color:var(--t3);padding:8px 6px;border-radius:8px;cursor:pointer">💵 Bank</button>
+                  <button type="button" class="on" data-s="bank" onclick="aeSetPaySrc('bank')" style="flex:1;border:none;background:none;font-family:inherit;font-size:11.5px;font-weight:800;color:var(--t3);padding:8px 6px;border-radius:8px;cursor:pointer">🏦 Bank</button>
                   <button type="button" data-s="cash" onclick="aeSetPaySrc('cash')" style="flex:1;border:none;background:none;font-family:inherit;font-size:11.5px;font-weight:800;color:var(--t3);padding:8px 6px;border-radius:8px;cursor:pointer">💵 Cash</button>
                 </div>
               </div>
@@ -10142,6 +10154,8 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
     <div class="acc-card-body" id="acc-card-body">
       <div class="acc-card-inner">
         <div class="acc-sub">Send your year-end records to your accountant, or export to Sage / Xero for direct import — no rekeying.</div>
+        
+        <div class="acc-fy-row" style="display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:13px"><label for="acc-fy" style="font-weight:700">Year</label><select id="acc-fy" onchange="accSetFy(this.value)" style="padding:6px 9px;border:1px solid var(--br2);border-radius:8px;font:inherit"></select><span id="acc-fy-note" style="font-size:12px;color:var(--t4)"></span></div>
         <div class="acc-grid">
           <button class="acc-btn" onclick="accPreviewYearEnd()">
             <div class="acc-btn-ic">📦</div>
@@ -10400,7 +10414,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
         <div><div class="bgt-card-h">Your season picture</div><div class="bgt-card-s">Are you where you planned to be by now?</div></div>
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-          <span class="bgt-chip mut" id="bgt-mode-chip">Showing Income — tap a card above to switch</span>
+          <span class="bgt-chip mut" id="bgt-mode-chip">Showing Income — click a card above to switch</span>
           <div class="bgt-mtn-toggle"><button id="bgt-mtn-run" class="on" onclick="bgtMtnMode('run')">Runway</button><button id="bgt-mtn-rib" onclick="bgtMtnMode('rib')">On plan?</button></div>
         </div>
       </div>
@@ -10419,12 +10433,12 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
         <button class="bgt-btn" onclick="bgtAddCat()">+ Add category budget</button>
       </div>
       <div id="bgt-cats"></div>
-      <div class="bgt-card-s" id="bgt-cats-foot" style="margin-top:10px">Tap a row to see its transactions · tap the target to change it.</div>
+      <div class="bgt-card-s" id="bgt-cats-foot" style="margin-top:10px">Click a row to see its transactions · click the target to change it.</div>
     </div>
 
     <div class="bgt-card" id="bgt-months-card">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-        <div><div class="bgt-card-h">Month by month</div><div class="bgt-card-s">Finished months get a verdict &#8212; tap any month to fine-tune it</div></div>
+        <div><div class="bgt-card-h">Month by month</div><div class="bgt-card-s">Finished months get a verdict &#8212; click any month to fine-tune it</div></div>
         <span class="bgt-chip mut">Net vs plan</span>
       </div>
       <div class="bgt-months" id="bgt-months"></div>
@@ -10705,7 +10719,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
         <div><label>How it's written off for tax <span style="font-weight:400;color:var(--t3);font-size:11px">— we pick the usual one</span></label>
           <select id="ast-depr-type" onchange="astTreatChanged()">
             <option value="aia">Plant &amp; machinery — Annual Investment Allowance (100% in year one)</option>
-            <option value="wda18">Main pool — writing-down allowance (14% a year, reducing)</option>
+            <option value="wda18">Main pool — writing-down allowance (14% a year, 12% from April 2027, reducing)</option>
             <option value="wda6">Special rate pool — solar, integral features (6% a year)</option>
             <option value="sba">Farm buildings, roads and bridges — Structures &amp; Buildings Allowance (3% a year)</option>
               <option value="none">Doesn't lose value (land, shares, policies)</option>
@@ -10731,6 +10745,10 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
           <div style="font-size:12px;color:var(--t4);margin-top:4px;line-height:1.45">Private use cuts the allowance by the same share.</div></div>
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;margin:0"><input type="checkbox" id="ast-car-zero" onchange="astCarRefresh();calcAssetDepr()" style="width:auto;margin:0"/> New and zero-emission (0 g/km)</label>
         <div id="ast-car-zero-note" style="font-size:12px;color:var(--t4);margin-top:4px;line-height:1.45"></div>
+        
+        <div id="ast-car-co2-wrap" style="margin-top:10px"><label for="ast-car-co2">CO2 emissions <span style="font-weight:400;color:var(--t3);font-size:11px">— on the logbook (V5C)</span></label>
+          <select id="ast-car-co2" onchange="calcAssetDepr()"><option value="">Not known</option><option value="low">50 g/km or less</option><option value="high">Over 50 g/km</option></select>
+          <div style="font-size:12px;color:var(--t4);margin-top:4px;line-height:1.45">Over 50 g/km, or not known, goes in the special rate pool at 6% a year. 50 g/km or less goes in the main pool.</div></div>
         <div id="ast-car-sale" style="display:none;margin-top:10px"></div>
       </div>
       <div id="ast-treat-note" style="display:none;background:#FFFDF5;border:1px solid #EFE3C0;border-radius:var(--rs);padding:9px 11px;margin-bottom:10px;font-size:12px;color:#7a5d12;line-height:1.45"></div>
@@ -11210,7 +11228,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
   <div class="page-hdr">
     <div>
       <div class="page-title" id="profit-title">Your Profit Margins</div>
-      <div class="page-sub">What each part of your farm really earns &mdash; and what it costs to produce.</div>
+      <div class="page-sub">What each part of your farm really earns &mdash; and what it costs to produce. <span id="profit-basis" style="display:block;font-size:12px;color:var(--t3);margin-top:2px"></span></div>
     </div>
   </div>
   <div id="profit-body" style="padding:16px 20px 48px"></div>
@@ -11244,7 +11262,15 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
   
   <div class="wk-sl" style="margin:4px 0 10px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--gm)">Who are they?</div>
-  <div class="wk-f"><label>Their name</label><input type="text" id="awf-name" placeholder="e.g. Peter Hollins"></div>
+  
+  <div class="wk-switch"><div><div class="t">Adding a crew?</div><div class="d">Paste their names and add them all with the same pay, start, last day, housing and visa.</div></div><div class="wk-sw" id="awf-crew" onclick="wkTogSwitch(this);wkReveal('awf-crew-rev',this);wkCrewReveal()"></div></div>
+  <div class="wk-reveal" id="awf-crew-rev">
+    <div class="wk-f" style="margin:0 0 12px"><label>Their names, one a line</label><textarea id="awf-crew-names" rows="6" placeholder="Marta Kowalska&#10;Andrei Popescu, QQ123456A&#10;Joanna Nowak" style="width:100%;padding:11px 12px;font-size:14px;border:1.5px solid var(--br2);border-radius:10px;font-family:inherit"></textarea>
+      <div class="hint">Paste from a spreadsheet or a list. Put a comma and the NI number after a name if you have it.</div></div>
+    <div class="wk-f" style="margin:0 0 12px"><label>Rent a night for a caravan or other accommodation <span style="color:var(--t4);font-weight:600">&mdash; optional</span></label><div class="wk-ipre"><span class="r">&pound;</span><input type="number" id="awf-crew-night" step="0.01" min="0" placeholder="e.g. 5"></div>
+      <div class="hint">Only for workers who live on the farm. Taken off pay for each night worked.</div></div>
+  </div>
+  <div class="wk-f" id="awf-name-f"><label>Their name</label><input type="text" id="awf-name" placeholder="e.g. Peter Hollins"></div>
   <div class="wk-f"><label>What they do</label><input type="text" id="awf-role" placeholder="e.g. Foreman, general worker, herdsman">
     <div class="hint">Most workers do a bit of everything &mdash; just describe their main job.</div></div>
   <div class="wk-f"><label>What kind of worker</label>
@@ -11254,8 +11280,10 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
       <button data-v="Casual" onclick="wkPickSeg(this)">Casual</button>
     </div></div>
   <div class="wk-f"><label>When did they start?</label><input type="date" id="awf-start" onchange="wkPrevReveal()" data-today></div>
+  <div class="wk-f"><label>Last day <span style="color:var(--t4);font-weight:600">&mdash; optional, for a fixed season</span></label><input type="date" id="awf-end"></div>
   <div class="wk-switch"><div><div class="t">Lives on the farm?</div><div class="d">Turns on the farm-housing and accommodation-offset rules.</div></div><div class="wk-sw" id="awf-onfarm" onclick="wkTogSwitch(this)"></div></div>
   <div class="wk-f"><label>National Insurance number <span style="color:var(--t4);font-weight:600">&mdash; can add later</span></label><input type="text" id="awf-id" placeholder="e.g. QQ123456A"></div>
+  <div id="awf-rtw-f"></div>
   <div class="wk-f"><label>Works on <span style="color:var(--t4);font-weight:600">&mdash; sends their pay to a crop/herd in Profit</span></label><select id="awf-activity" style="width:100%;padding:11px 12px;font-size:14px;border:1.5px solid var(--br2);border-radius:10px;font-family:inherit;background:#fff;font-weight:600"></select></div>
 
   
@@ -11264,7 +11292,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
     <div class="wk-seg" id="awf-basis">
       <button class="on" data-v="month" onclick="wkSetBasis(this,'month')">By the month</button>
       <button data-v="day" onclick="wkSetBasis(this,'day')">By the day</button>
-    </div></div>
+    </div><div class="hint">Pay runs here are monthly: a monthly wage, or the days worked in the month. Weekly, fortnightly and four-weekly pay runs are not in the app yet; tax and NI for those need payroll software.</div></div>
   <div class="wk-f"><label id="awf-hwlbl">Hours a week</label><input type="number" id="awf-hours" value="40" oninput="wkNmw()">
     <div class="hint" id="awf-hwhint">The Working Time Regulations cap the average at 48 hours a week &mdash; change this to match how this worker actually works.</div></div>
   <div class="wk-f"><label id="awf-paylbl">Pay each month</label>
@@ -11306,16 +11334,22 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
   <div class="wk-f" style="margin:0 0 12px"><label>From their P45 <span style="color:var(--t4);font-weight:600">&mdash; only if they had another job since 6 April</span></label>
     <div style="display:flex;gap:8px"><div class="wk-ipre" style="flex:1"><span class="r">&pound;</span><input type="number" id="awf-p45pay" placeholder="Pay to date"></div><div class="wk-ipre" style="flex:1"><span class="r">&pound;</span><input type="number" id="awf-p45tax" placeholder="Tax to date"></div></div>
     <div class="hint">Boxes &ldquo;Total pay to date&rdquo; and &ldquo;Total tax to date&rdquo;. Their first PAYE here carries on from those figures.</div></div>
+  <div id="awf-sl-f"></div>
   
   <div class="wk-f" id="awf-prev-f" style="margin:0 0 12px;display:none"><label>What you&rsquo;ve paid them this tax year <span style="color:var(--t4);font-weight:600">&mdash; before using the app</span>
     <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="Why we ask">i</button><span class="set-pop">PAYE is worked out for the tax year as a whole. If they were on your payroll before you started using the app, the tax on their next pay carries on from what you&rsquo;ve already paid and taken off. Leave these blank and we estimate those months from their usual pay.</span></span></label>
     <div style="display:flex;gap:8px"><div class="wk-ipre" style="flex:1"><span class="r">&pound;</span><input type="number" id="awf-prevpay" placeholder="Pay so far"></div><div class="wk-ipre" style="flex:1"><span class="r">&pound;</span><input type="number" id="awf-prevtax" placeholder="Tax so far"></div></div>
     <div class="hint" id="awf-prev-hint">From 6 April until now, before tax and National Insurance.</div></div>
-  <div class="wk-f" style="margin:0 0 12px"><label>Age <span style="color:var(--t4);font-weight:600">&mdash; optional</span></label><input type="number" id="awf-age" placeholder="e.g. 34" min="15" max="90">
-    <div class="hint">Picks the minimum-wage band and the National Insurance category: under 21, and apprentices under 25, cost you no employer NI on pay up to &pound;50,270 a year; from 67 the worker pays none.</div></div>
+  
+  <div class="wk-f" style="margin:0 0 12px"><label>Date of birth <span style="color:var(--t4);font-weight:600">&mdash; optional, better than age</span></label><input type="date" id="awf-dob">
+    <div class="hint">Their age is then worked out on each payday, so the minimum wage, NI and pension change on their birthday.</div></div>
+  <div class="wk-f" style="margin:0 0 12px"><label>Age <span style="color:var(--t4);font-weight:600">&mdash; optional, if you don&rsquo;t have their date of birth</span></label><input type="number" id="awf-age" placeholder="e.g. 34" min="15" max="90">
+    <div class="hint">Picks the minimum-wage band and the National Insurance category: under 21, and apprentices under 25, cost you no employer NI on pay up to &pound;50,270 a year; under 16 no NI is due; over State Pension age the worker pays none (with a date of birth we work out whether that is 66 or 67).</div></div>
   <div class="wk-f" style="margin:0 0 12px"><label>Agricultural Wages Order grade <span style="color:var(--t4);font-weight:600">&mdash; Wales, Scotland &amp; NI only</span></label><input type="text" id="awf-awo" placeholder="e.g. 3, C, or Q" maxlength="2">
     <div class="hint">England has no Agricultural Wages Board &mdash; leave blank. Wales: A&ndash;E. Northern Ireland: 1&ndash;5. Scotland has one rate for everyone &mdash; enter Q if they hold an agricultural qualification. We check against whichever minimum is higher.</div></div>
-  <div class="wk-switch"><div><div class="t">Apprentice</div><div class="d">First year, or under 19 &mdash; a lower minimum applies.</div></div><div class="wk-sw" id="awf-appr" onclick="wkTogSwitch(this)"></div></div>
+  <div class="wk-switch"><div><div class="t">Apprentice</div><div class="d">On an approved apprenticeship. The apprentice minimum wage applies under 19 or in the first year; under 25 you pay no employer NI up to &pound;50,270 a year.</div></div><div class="wk-sw" id="awf-appr" onclick="wkTogSwitch(this);wkReveal('awf-appr-rev',this)"></div></div>
+  <div class="wk-reveal" id="awf-appr-rev"><div class="wk-f" style="margin:0 0 12px"><label>Apprenticeship started</label><input type="date" id="awf-appstart"><div class="hint">From a year after this date, at 19 or over, the age-band minimum wage applies.</div></div></div>
+  <div class="wk-switch"><div><div class="t">Family member living in your home</div><div class="d">A relative who lives in your family home and helps run the farm. The minimum wage does not apply to their work in the family business (NMW Regulations 2015, reg 58). Tax and NI still do.</div></div><div class="wk-sw" id="awf-family" onclick="wkTogSwitch(this);try{wkNmw()}catch(e){}"></div></div>
   <div class="wk-switch"><div><div class="t">Opted out of the workplace pension</div><div class="d">Only if they have given you notice to opt out. Nothing comes off their pay and you pay nothing in.</div></div><div class="wk-sw" id="awf-penout" onclick="wkTogSwitch(this)"></div></div>
   <div class="wk-switch"><div><div class="t">On a Seasonal Worker visa</div><div class="d">You must guarantee at least 32 paid hours a week. Zero-hours contracts are not allowed for these workers.</div></div><div class="wk-sw" id="awf-visa" onclick="wkTogSwitch(this)"></div></div>
 
@@ -11346,7 +11380,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
   <div class="wk-formact" style="margin-top:18px;margin-bottom:30px">
     <button class="cancel" onclick="nav('workers')">Cancel</button>
-    <button class="save" onclick="wkSaveWorker()">Add worker</button>
+    <button class="save" id="awf-save" onclick="wkSaveWorker()">Add worker</button>
   </div>
 </div>
 
@@ -11529,7 +11563,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
       </div>
       <div class="fg2" style="margin-bottom:10px">
         <div><label>Animal type</label>
-          <select id="add-ls-type" onchange="calcAddLS()">
+          <select id="add-ls-type" onchange="calcAddLS();try{addLsOriginChg()}catch(e){}">
             <option value="Cattle">🐄 Cattle</option><option value="Sheep">🐑 Sheep</option><option value="Goats">🐐 Goats</option><option value="Pigs">🐖 Pigs</option><option value="Chickens">🐔 Chickens</option><option value="Deer">🦌 Farmed deer</option><option value="Horses">🐎 Horses</option><option value="Alpacas">🦙 Alpacas</option><option value="Ducks">🦆 Ducks</option><option value="Turkeys">🦃 Turkeys</option><option value="Rabbits">🐇 Rabbits</option><option value="Bees">🐝 Bees</option><option value="Fish">🐟 Fish</option><option value="Other">🐾 Other</option>
           </select>
         </div>
@@ -11570,6 +11604,24 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
       <div style="margin-bottom:12px"><label>Notes</label>
         <input id="add-ls-notes" placeholder="e.g. Angus store cattle, bought at market"/>
       </div>
+      
+      <div id="add-ls-arrive" style="display:none;margin-bottom:12px">
+        <div style="font-size:13px;font-weight:700;margin:4px 0 8px">Where they came from <span style="font-weight:600;color:var(--t4);font-size:12px">(for your holding register and the movement report)</span></div>
+        <div class="form-row">
+          <div><label for="add-ls-fromplace">Coming from</label><input id="add-ls-fromplace" placeholder="the farm or market they came from"/></div>
+          <div><label for="add-ls-fromcph">Coming from — CPH</label><input id="add-ls-fromcph" placeholder="their CPH, e.g. 23/456/7890"/></div>
+        </div>
+        
+        <div class="form-row" id="add-ls-tbrow" style="display:none">
+          <div><label for="add-ls-fromnat">Which part of the UK?</label><select id="add-ls-fromnat" onchange="addLsOriginChg()"><option value="">Choose</option><option value="eng">England</option><option value="wal">Wales</option><option value="sco">Scotland</option><option value="ni">Northern Ireland</option></select></div>
+          <div id="add-ls-fromarea-w" style="display:none"><label for="add-ls-fromarea">TB area they came from</label><select id="add-ls-fromarea"></select></div>
+        </div>
+        <div><label for="add-ls-idmark">Tag numbers or flock / herd mark</label><input id="add-ls-idmark" placeholder="the ear tags, or the mark"/></div>
+        <div class="form-row">
+          <div><label for="add-ls-haulier">Haulier <span style="font-weight:600;color:var(--t4);font-size:12px">(optional)</span></label><input id="add-ls-haulier" placeholder="who drove them"/></div>
+          <div><label for="add-ls-vehreg">Vehicle registration <span style="font-weight:600;color:var(--t4);font-size:12px">(optional)</span></label><input id="add-ls-vehreg" placeholder="e.g. WX19 ABC"/></div>
+        </div>
+      </div>
 
       
       <div id="ls-add-preview" style="background:var(--gb);border:1px solid var(--gp);border-radius:var(--rs);padding:12px;margin-bottom:14px;display:none">
@@ -11597,7 +11649,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 <div class="pg" id="pg-sustain">
   <div class="page-hdr">
     <div><div class="page-title" data-t="sus.title">Sustainability</div><div class="page-sub" data-t="sus.sub">Your farm's records for the law and your buyers.</div></div>
-    <div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap"><span id="sus-yearslot"></span><span class="sus-st n" id="sus-pilot">Pilot</span><button class="btn-sec" data-sa="profile">Farm profile</button><button class="btn-pri" data-sa="print">Print pack</button></div>
+    <div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap"><span id="sus-yearslot"></span><span class="sus-st n" id="sus-pilot">Pilot</span><button class="btn-sec" data-sa="profile">Farm profile</button><button class="btn-pri" data-sa="print">Print manure report</button></div>
   </div>
   <div id="sus-body"></div>
 </div>
@@ -11876,7 +11928,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 <div class="pg" id="pg-market">
 
   <div class="page-hdr">
-    <div><div class="page-title">Market Prices <span style="display:inline-block;font-size:12px;font-weight:700;color:#8A6A14;background:#FBF3DD;border:1px solid #E4C97A;border-radius:99px;padding:2px 10px;vertical-align:middle;margin-left:6px;letter-spacing:.2px">Illustrative — live feed coming soon</span></div><div class="page-sub">What your produce is worth today, against what it cost you to grow.</div></div>
+    <div><div class="page-title">Market Prices <span style="display:inline-block;font-size:12px;font-weight:700;color:#8A6A14;background:#FBF3DD;border:1px solid #E4C97A;border-radius:99px;padding:2px 10px;vertical-align:middle;margin-left:6px;letter-spacing:.2px">Illustrative — live feed coming soon</span></div><div class="page-sub">What your produce is worth at the prices shown, against what it cost you to grow.</div></div>
     <div style="font-size:12px;color:var(--t3);text-align:right">
       <div style="display:flex;align-items:center;gap:5px;justify-content:flex-end">
         <div style="width:7px;height:7px;border-radius:50%;background:#C8962C"></div>
@@ -12360,7 +12412,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
       <div class="set-card">
         <div class="set-h"><span class="ic">🏡</span>Farm details</div>
         <div class="fg2" style="margin-bottom:12px">
-          <div><label>Farm name</label><input id="set-farm" value="" oninput="syncSettingsHeader()"/></div>
+          <div><label>Farm name</label><input id="set-farm" value="" maxlength="60" oninput="syncSettingsHeader()"/></div>
           <div><label>Owner / farmer name</label><input id="set-owner" value="" oninput="syncSettingsHeader()"/></div>
         </div>
         <div class="fg2">
@@ -12397,6 +12449,8 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
                 <option value="31mar">31 March (most farms) &mdash; year 1 April to 31 March</option>
                 <option value="5apr">5 April &mdash; year 6 April to 5 April</option>
               </select>
+              
+              <div id="set-ye-limit" style="margin-top:5px;color:#92400E">Accounts that end on another date (30 September after harvest, say) are allowed: HMRC splits each year's profit into tax years by days (ITTOIA 2005 s.7A). The app does not do that split yet, so with another year end ask your accountant for the tax-year figures.</div>
               <div style="margin-top:5px">Either one is your tax year: HMRC treats a year end from 31 March to 4 April as 5 April. Your quarterly Making Tax Digital updates follow it (calendar quarters for 31 March). Change your business type to Limited company to pick a different year end.</div>
             </div>
           </div>
@@ -12414,8 +12468,9 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
             <select id="set-vat" onchange="_setVatCatVis()">
               <option value="yes">Yes – 20% VAT</option>
               <option value="no">No – not VAT registered</option>
-              <option value="flat">No – on the flat-rate scheme for farmers</option>
+              <option value="flat">No – Agricultural Flat Rate Scheme (4% addition, certified)</option>
             </select>
+            <div id="set-vat-note" style="font-size:12px;color:var(--t3);margin-top:4px;line-height:1.5">Agricultural Flat Rate Scheme: you are not VAT registered and file no VAT returns. You add 4% to sales to VAT-registered buyers (not on machinery or land) and keep it, and your HMRC certificate number goes on those invoices (VAT Notice 700/46). On the ordinary VAT Flat Rate Scheme (a % of turnover)? Pick Yes: the app works VAT out the standard way, so your accountant or bridging software must work the flat-rate return. That scheme is not worked out here.</div>
           </div>
         </div>
         <div class="fg1"><label>Business type (for tax) <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="Why we ask">i</button><span class="set-pop"><b>Why we ask:</b> it sets how your tax estimate is worked out. A sole trader is taxed in your own name at personal rates; each partner is taxed on their share; a company pays corporation tax. It also decides whether Making Tax Digital applies to you — partnerships have no mandation date yet. Not sure? Leave it as is and confirm with your accountant.</span></span></label>
@@ -12425,6 +12480,9 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
               <option value="company">Limited company</option>
               <option value="trust">Trust</option>
             </select>
+            
+            <div id="set-cofrom-wrap" style="display:none;margin-top:8px"><label for="set-cofrom" style="font-weight:600">Company from <span style="font-weight:400;color:var(--t3);font-size:11px">— the day the company took the farm over. Farm years ending before it stay as they were (income tax, payments on account).</span></label>
+              <input type="date" id="set-cofrom"></div>
         </div>
         <div class="fg1" id="set-partners-wrap" style="margin-top:12px;display:none">
           <label>Partners and profit shares</label>
@@ -12433,14 +12491,20 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
           <div id="set-partners-warn" style="font-size:12px;line-height:1.5;margin-top:8px"></div>
         </div>
         <div class="fg1" style="margin-top:12px"><label>Where you are resident for tax <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="Why we ask">i</button><span class="set-pop"><b>Scotland sets its own income tax rates</b> on trading profit &mdash; six bands rather than three. It follows where <b>you</b> live, not where the land is, so a farmer living in England who farms in Scotland pays the rest-of-UK rates. National Insurance is the same everywhere.</span></span></label>
+            
             <select id="set-taxres">
               <option value="">Same as my farm&rsquo;s country</option>
               <option value="Scotland">Scotland &mdash; Scottish rates</option>
               <option value="England">England, Wales or Northern Ireland &mdash; rest-of-UK rates</option>
             </select>
         </div>
+        <div class="fg1" style="margin-top:12px" id="set-other-wrap"><label>Other income this tax year <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="Why we ask">i</button><span class="set-pop">Pay from a job or a pension, before tax, and the tax already taken off it (on your payslips or P60). Income tax is on all your income, so it uses your allowance and lower bands first. If more than 80% of last year&rsquo;s tax was taken this way, you make no payments on account.</span></span></label>
+          <div style="display:flex;gap:8px"><input id="set-oth-pay" inputmode="decimal" placeholder="Pay before tax, £" style="flex:1"><input id="set-oth-tax" inputmode="decimal" placeholder="Tax taken off, £" style="flex:1"></div>
+          <label for="set-tradefrom" style="margin-top:10px;display:block">Started farming in this business <span style="font-weight:400;color:var(--t3);font-size:11px">— leave blank if before the years in the app. In your first year there are no payments on account.</span></label>
+          <input type="date" id="set-tradefrom">
+        </div>
         <div class="fg1" style="margin-top:12px"><label>How you work out profit <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="Why we ask">i</button><span class="set-pop"><b>Cash basis</b> counts money when it moves. <b>Accruals</b> counts it when the sale or cost happens, whichever comes first. The cash basis is now the default for sole traders — but it <b>blocks farmers&rsquo; averaging</b>, which is usually worth more to a farm with swinging profits. Ask your accountant before switching.</span></span></label>
-            <select id="set-basis" onchange="var n=document.getElementById('set-basis-note'); if(n) n.innerHTML=ukBasisNote(this.value);">
+            <select id="set-basis" onchange="var n=document.getElementById('set-basis-note'); if(n) n.innerHTML=ukBasisNote(this.value)+ukBasisChangeNote(this.value);">
               <option value="cash">Cash basis &mdash; HMRC&rsquo;s default since April 2024</option>
               <option value="accruals">Accruals (traditional accounting) &mdash; tick the box on your return every year</option>
             </select>
@@ -12546,7 +12610,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
             <label class="toggle-wrap" style="flex-shrink:0"><input type="checkbox" id="set-demo-btn" checked onchange="ST.showDemoBtn=this.checked;updateDemoBtnVisibility()"/><div class="toggle-track"></div></label>
           </div>
           <div class="set-trow">
-            <div><div class="tl">Share diagnostics</div><div class="ts">Keep the last few errors on this device so you can send them to support if something breaks. <span id="set-diag-count">0</span> saved · <span onclick="diagCopy()" style="color:var(--gm);font-weight:700;cursor:pointer">Copy</span> · <span onclick="diagClear()" style="color:var(--t3);cursor:pointer">Clear</span></div></div>
+            <div><div class="tl">Share diagnostics</div><div class="ts">The app keeps its last 20 errors on this device (what went wrong, on which page, never your records). With this on, they go into your Contact Support email. <span id="set-diag-count">0</span> saved · <span onclick="diagCopy()" style="color:var(--gm);font-weight:700;cursor:pointer">Copy</span> · <span onclick="diagClear()" style="color:var(--t3);cursor:pointer">Clear</span></div></div>
             <label class="toggle-wrap" style="flex-shrink:0"><input type="checkbox" id="set-diag" onchange="setDiagnostics(this.checked)"/><div class="toggle-track"></div></label>
           </div>
         </div>
@@ -12606,6 +12670,9 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
         <button class="btn" onclick="aiDeleteOpen()">Delete account</button>
       </div>
     </div>
+
+    
+    <div class="set-row" id="set-row-support"><div class="set-perm set-span"><div><div class="dt">For support</div><div class="ds" id="set-support-ids" style="font-variant-numeric:tabular-nums"></div></div><button class="btn" onclick="aiSupportCopy()">Copy details for support</button></div></div>
 
     <div class="set-row">
       
@@ -12961,7 +13028,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
       <div class="attn-sh-head">
         <div>
           <div class="attn-sh-h1">Needs your attention <span class="attn-count" id="attn-list-count">0</span></div>
-          <div class="attn-sh-sub">Ranked by what's at stake &middot; tap any line to fix it</div>
+          <div class="attn-sh-sub">Ranked by what's at stake &middot; click any line to fix it</div>
         </div>
         <button class="attn-x" type="button" onclick="attnCloseAll()" aria-label="Close">&#10005;</button>
       </div>
@@ -13068,7 +13135,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
 </div>
 </div>
-<script src="js/app-2-7f020c92ad.js"></script>
+<script src="js/app-3-aa8f7ec9cc.js"></script>
 
 
 <div class="imp-bg" id="imp-hub-bg">
@@ -13174,7 +13241,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
       
       <div class="imp-step-content" id="bank-imp-st2">
         <div class="imp-step-h">Review and import</div>
-        <div class="imp-step-hs">We've filled in each transaction for you. Tap any field to change it — and tap the green <b style="color:var(--gm)">+</b> or red <b style="color:var(--rd)">−</b> beside an amount to switch a row between <b>money in</b> and <b>money out</b>. Uncheck anything you don't want to import.</div>
+        <div class="imp-step-hs">We've filled in each transaction for you. Click any field to change it — and click the green <b style="color:var(--gm)">+</b> or red <b style="color:var(--rd)">−</b> beside an amount to switch a row between <b>money in</b> and <b>money out</b>. Uncheck anything you don't want to import.</div>
         <div class="imp-recon" id="bank-imp-recon" style="display:none"></div>
         <div class="imp-summary" id="bank-imp-summary"></div>
         <style>
@@ -13241,7 +13308,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
       
       <div class="imp-step-content on" id="coop-imp-st1">
         <div class="imp-step-h">Which merchant or silo group is this from?</div>
-        <div class="imp-step-hs">We parse delivery lines into income transactions tagged to Crop Sales — net of deductions for handling, storage and levies.</div>
+        <div class="imp-step-hs">We book each delivery at its full value as a sale, and each deduction (handling, storage, levies, haulage) as its own cost, to the penny, so the two together come to what the merchant paid you.</div>
         <div class="src-grid">
           <div class="src-tile" data-src="senwes" onclick="coopPickSrc('senwes')"><div class="src-logo" style="color:#1B5E3F">Openfield</div><div class="src-nm">Openfield</div><div class="src-sub">Grain marketing</div></div>
           <div class="src-tile" data-src="vkb" onclick="coopPickSrc('vkb')"><div class="src-logo" style="color:#C8102E">Frontier</div><div class="src-nm">Frontier Agriculture</div><div class="src-sub">Grain &amp; inputs</div></div>
@@ -13624,9 +13691,9 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 </style>
 <div class="kdt-modal" id="kpi-modal" onclick="if(event.target===this)kpiClose()"><div class="kdt-card" id="kpi-card"></div></div>
 <div id="kpi-trail"></div>
-<script id="kpi-detail-js" src="js/app-3-87a95e3dfb.js"></script>
+<script id="kpi-detail-js" src="js/app-4-b0952d8029.js"></script>
 
-<script id="bg-grid-js" src="js/app-4-7fd6611a25.js"></script>
+<script id="bg-grid-js" src="js/app-5-3a6acaac3d.js"></script>
 
 <div class="simple-mode-badge" id="simple-badge">Simple View ON</div>
 <style id="ux429">
@@ -13863,7 +13930,7 @@ html body .pf-legend i.dot.a{background:#B45309!important}
 
 table.bg-g.bg-fit td.c.sm,table.bg-g.bg-fit td.yr.sm{padding-left:3px!important;padding-right:3px!important;letter-spacing:-.04em}
 </style>
-<script id="v430-slider" src="js/app-5-51946c10df.js"></script>
+<script id="v430-slider" src="js/app-6-51946c10df.js"></script>
 
 <style id="v432-emoji-css">
 
@@ -13919,8 +13986,8 @@ img.ux-em:not([src]){visibility:hidden}
 .ux-eg-28:not(#ux-em):not(#ux-em-uk1):not(#ux-em-uk2)>.ux-eh{display:inline-block!important;min-width:28px!important;text-align:center!important}
 }
 </style>
-<script id="v432-emoji" src="js/app-6-3fe24bc6bc.js"></script>
-<script id="ob433" src="js/app-7-457cd35c46.js"></script>
+<script id="v432-emoji" src="js/app-7-3fe24bc6bc.js"></script>
+<script id="ob433" src="js/app-8-d0c071595d.js"></script>
 </body>
 </html>
 
