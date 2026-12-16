@@ -1522,12 +1522,98 @@
       if (v.crops === 'not_table' && kind !== null && row) return false;    /* FACTS advice: only crops NOT in the table */
       if (v.until_table && past) return false;                              /* e.g. grass, winter oilseed rape: none after 31 October */
       if (v.not && ok2 && v.not.some(function (n) { return ok2.indexOf(n) >= 0 || (n === 'poultry' && /layer|broiler|duck|turkey|litter/.test(ok2)); })) return false;
+      /* -477 (F3, owner pick a): the organic-holding route is for a holding in the organic control system only (SI 2015/668 reg 21(1):
+         "an occupier of an organic holding"; WSI 2021/77 reg 20: an occupier who has submitted the undertaking to the control system of
+         Regulation 834/2007 art 27). Offered only when Settings says organic or converting. organicStatus undefined = the caller does
+         not know (older callers, the golden tests): unchanged. */
+      if (v.id === 'organic' && inp.organicStatus !== undefined && inp.organicStatus !== 'organic' && inp.organicStatus !== 'converting') return false;
       return true;
     }).map(function (r) { return { id: r.value.id, label: r.label, source: r.source, source_url: r.source_url }; });
     out.noExceptionInLaw = out.reasons.length === 0;
     out.cropKind = kind;
     out.reasons.push({ id: 'none', label: 'None: possible breach', source: C.record_rule ? C.record_rule.source : null });
     if (inp.reason) { out.reason = inp.reason; out.reasonOk = inp.reason !== 'none' && out.reasons.some(function (r) { return r.id === inp.reason; }); }
+    return out;
+  }
+
+  /* -477 (F1, owner pick a): the limits AFTER the closed period, one check for every place a spreading is recorded (Crops input
+     form, add and correct; Livestock -> Manure; and the NVZ records, which re-check every record, phone-synced ones too).
+     Law rows nations.X.after_closed (each with its source URL and the date read, 15 Dec 2026):
+       England  SI 2015/668 reg 20(5)  https://www.legislation.gov.uk/uksi/2015/668/regulation/20 (read 15 Dec 2026)
+                GOV.UK NVZ guidance    https://www.gov.uk/guidance/using-nitrogen-fertilisers-in-nitrate-vulnerable-zones (updated 1 Jan 2024, read 15 Dec 2026)
+                end of closed period to end of February: 30 m3/ha slurry, 8 t/ha poultry manure at any one time, 3 weeks between spreadings. NVZ only.
+       Wales    WSI 2021/77 reg 21     https://www.legislation.gov.uk/wsi/2021/77/regulation/21 (read 15 Dec 2026): the same figures, all of Wales.
+       Scotland SSI 2008/298 reg 21 + Sch 4 https://www.legislation.gov.uk/ssi/2008/298/regulation/21 , /schedule/4 (read 15 Dec 2026):
+                4 weeks before the closed period and from its end to 14 Feb: 30 m3/ha (high available N, not poultry), 5 t/ha poultry manure,
+                one of the two types only; reg 23 https://www.legislation.gov.uk/ssi/2008/298/regulation/23 : 3 weeks between applications of
+                livestock manure to an area, all year. NVZ only (reg 4(1)).
+       Northern Ireland: on the NI switch-on list (row value null), no check.
+     Digestate is not checked anywhere (not "slurry" in the E/W definitions; owner question). WARN, NEVER REFUSE.
+     inp: { nation, nvz, soil, apps:[{ id, field, fieldName, land:'grass'|'arable', date, organic_kind, qty, qty_unit, area_ha }], only:[ids] }
+     out: { applies, unknown, byId:{ id:[{ rule:'max'|'gap'|'one_type', words }] }, list:[{ id, date, field, fieldName, words }], cite, label } */
+  var AC_KIND = { cattle_slurry: 'slurry', pig_slurry: 'slurry', poultry_litter: 'poultry', layer_manure: 'poultry', cattle_fym: 'fym', sheep_fym: 'fym', pig_fym: 'fym', horse_fym: 'fym', duck_fym: 'fym', digestate: 'digestate' };
+  var AC_WORD = { slurry: 'slurry', poultry: 'poultry manure', fym: 'livestock manure' };
+  function acKind(ok) { return AC_KIND[String(ok || '')] || null; }
+  /* the amount a hectare, in m3 (slurry) or tonnes (poultry). 1 m3 = 1 t for slurry (product_choices.m3_is_tonne); poultry manure
+     given in m3 cannot be turned into tonnes, so it is not checked. */
+  function acPerHa(a, kind, law) {
+    var q = num(a.qty), u = String(a.qty_unit || ''), ha = num(a.area_ha); if (q === null || !(q > 0)) return null;
+    var U = { 'm3/ha': ['m3', 1, true], 't/ha': ['t', 1, true], 'L/ha': ['m3', 0.001, true], 'kg/ha': ['t', 0.001, true], m3: ['m3', 1, false], t: ['t', 1, false], L: ['m3', 0.001, false], kg: ['t', 0.001, false] }[u];
+    if (!U) return null; var v = q * U[1]; if (!U[2]) { if (!(ha > 0)) return null; v = v / ha; }
+    var mt = law && law.product_choices && law.product_choices.m3_is_tonne && law.product_choices.m3_is_tonne.value === true;
+    if (kind === 'slurry') return U[0] === 'm3' || mt ? v : null;
+    if (kind === 'poultry') return U[0] === 't' ? v : null;
+    return null;
+  }
+  function acLeap(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
+  /* the window(s) a date falls in: { from, to, part:'after'|'before' } or null */
+  function acWindow(A, C, land, soil, date) {
+    var pair = C && C.slurry && C.slurry[land === 'arable' ? 'arable' : 'grass'] ? C.slurry[land === 'arable' ? 'arable' : 'grass'][soil === 'sandy' ? 'sandy' : 'other'] : null;
+    if (!pair || !isoOk(date)) return null;
+    var y = +date.slice(0, 4), end = pair[1], start = pair[0];
+    var to = A.to === '02-end' ? y + '-02-' + (acLeap(y) ? '29' : '28') : y + '-' + A.to;
+    var from = end.slice(0, 2) === '12' ? y + '-01-01' : (end < '03-01' ? addDays(y + '-' + end, 1) : null);
+    if (from && date >= from && date <= to) return { from: from, to: to, part: 'after' };
+    if (num(A.before_days) > 0) { var cs = y + '-' + start, bf = addDays(cs, -num(A.before_days)), bt = addDays(cs, -1); if (date >= bf && date <= bt) return { from: bf, to: bt, part: 'before' }; }
+    return null;
+  }
+  function acDate(s) { return (+s.slice(8, 10)) + ' ' + MON3[+s.slice(5, 7) - 1]; }
+  function afterClosedCheck(inp, law) {
+    inp = inp || {}; var k = nationKey(inp.nation), N = nat(law, k), out = { applies: false, byId: {}, list: [] };
+    if (!N || !N.after_closed || !N.after_closed.value || !N.closed) { out.why = 'no limits after the closed period recorded for this nation'; return out; }
+    var R = N.after_closed, A = R.value, C = N.closed.value; out.cite = cite(R); out.label = R.label;
+    if (A.scope === 'nvz' && inp.nvz !== true) { if (inp.nvz === null || inp.nvz === undefined) out.unknown = true; return out; }
+    out.applies = true;
+    var src = A.ref || R.source;
+    var apps = (inp.apps || []).filter(function (a) { return a && isoOk(a.date) && acKind(a.organic_kind); }).map(function (a) {
+      var kind = acKind(a.organic_kind), w = kind === 'digestate' ? null : acWindow(A, C, a.land, inp.soil, a.date);
+      return { a: a, kind: kind, w: w, per: w ? acPerHa(a, kind, law) : null };
+    });
+    var only = Array.isArray(inp.only) ? inp.only.map(String) : null, gapK = A.gap_kinds || [], gap = num(A.gap_days);
+    var hit = function (x, rule, words) { var id = String(x.a.id); (out.byId[id] = out.byId[id] || []).push({ rule: rule, words: words }); };
+    apps.forEach(function (x) {
+      if (only && only.indexOf(String(x.a.id)) < 0) return;
+      var M = x.w && A.max ? A.max[x.kind] : null;
+      if (M && x.per !== null && x.per > M.value + 1e-9) {
+        var u = M.unit === 'm3/ha' ? 'm³/ha' : 't/ha';
+        hit(x, 'max', (Math.round(x.per * 10) / 10) + ' ' + u + ' of ' + AC_WORD[x.kind] + ' at one time. From ' + acDate(x.w.from) + ' to ' + acDate(x.w.to) + ' the law allows at most ' + M.value + ' ' + u + ' (' + src + ').');
+      }
+      if (gap > 0 && gapK.indexOf(x.kind) >= 0 && x.a.field != null && (A.gap_in === 'all_year' || x.w)) {
+        var near = null;
+        apps.forEach(function (y) {
+          if (y === x || String(y.a.id) === String(x.a.id) || y.a.field == null || String(y.a.field) !== String(x.a.field) || gapK.indexOf(y.kind) < 0) return;
+          if (A.gap_in !== 'all_year' && !(y.w && y.w.from === x.w.from)) return;
+          var dd = Math.abs(daysBetween(x.a.date, y.a.date)); if (dd < gap && (!near || dd < near.d)) near = { d: dd, y: y };
+        });
+        if (near) hit(x, 'gap', 'Also spread on this field on ' + acDate(near.y.a.date) + ': ' + near.d + ' day' + (near.d === 1 ? '' : 's') + ' apart. The law asks for at least ' + (gap % 7 === 0 ? gap / 7 + ' weeks' : gap + ' days') + ' between spreadings' + (A.gap_in === 'all_year' ? '' : ' from the end of the closed period to ' + acDate(x.w.to)) + ' (' + (k === 'S' ? 'SSI 2008/298 reg 23' : src) + ').');
+      }
+      if (A.one_type && x.w && (x.kind === 'slurry' || x.kind === 'poultry') && x.a.field != null) {
+        var other = apps.filter(function (y) { return y !== x && y.a.field != null && String(y.a.field) === String(x.a.field) && y.w && y.w.from === x.w.from && (y.kind === 'slurry' || y.kind === 'poultry') && y.kind !== x.kind; })[0];
+        if (other) hit(x, 'one_type', 'This field also had ' + AC_WORD[other.kind] + ' on ' + acDate(other.a.date) + '. From ' + acDate(x.w.from) + ' to ' + acDate(x.w.to) + ' only one of the two types (slurry and similar manure, or poultry manure) may go on (SSI 2008/298 reg 21(2)).');
+      }
+    });
+    apps.forEach(function (x) { var h = out.byId[String(x.a.id)]; if (h) out.list.push({ id: x.a.id, date: x.a.date, field: x.a.field, fieldName: x.a.fieldName || '', words: h.map(function (q) { return q.words; }) }); });
+    out.list.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
     return out;
   }
 
@@ -1674,7 +1760,7 @@
     var landBy = {}; (inp.lands || []).forEach(function (l) { if (l) landBy[String(l.id)] = l; });
     var push = function (src, l, r, x) {
       var key = l ? cropKey(l.crop, l.planted) : null;
-      var cp = closedPeriodHit({ nation: k, nvz: inp.nvz, land: (l && (l.landType === 'grass' || key === 'grass')) ? 'grass' : 'arable', soil: inp.soil, product: r.category, date: x.date, crop: key, cropName: l ? l.crop : null, organicKind: x.organic_kind || null, sownOn: l ? l.planted : null, north: inp.north, reason: x.closed_reason }, law);
+      var cp = closedPeriodHit({ nation: k, nvz: inp.nvz, land: (l && (l.landType === 'grass' || key === 'grass')) ? 'grass' : 'arable', soil: inp.soil, product: r.category, date: x.date, crop: key, cropName: l ? l.crop : null, organicKind: x.organic_kind || null, sownOn: l ? l.planted : null, north: inp.north, reason: x.closed_reason, organicStatus: inp.organicStatus }, law);
       /* -472: a manufactured product with no nitrogen in it (0% N: a P and K compound, lime) is not nitrogen fertiliser, so the
          NVZ closed period does not apply (Nitrate Pollution Prevention Regulations 2015: manufactured NITROGEN fertiliser). It was
          listed as "spread in the closed period, by law" for an autumn 0:20:30. */
@@ -1691,13 +1777,17 @@
       if (cp.hit && !(r.refused && num(x.n_pct) === null) && (!x.closed_reason || x.closed_reason === 'none' || !rsn))
         breaches.push({ id: x.id, src: src, date: x.date, field: l ? l.id : x.field, fieldName: l ? (l.name || '') : (x.fieldName || ''), product: x.product || '',
                         from: cp.from, to: cp.to, why: cp.why || '', reason: x.closed_reason || null,
-                        reasonWords: !x.closed_reason ? 'no reason recorded' : x.closed_reason === 'none' ? 'reason recorded: none' : 'the reason chosen does not cover this product' });
+                        reasonWords: !x.closed_reason ? 'no reason recorded' : x.closed_reason === 'none' ? 'reason recorded: none' : (x.closed_reason === 'organic' && inp.organicStatus !== undefined && inp.organicStatus !== 'organic' && inp.organicStatus !== 'converting') ? 'organic holding was chosen, but the farm is not set as organic or converting in Settings' : 'the reason chosen does not cover this product' });
+      /* -477 (F1): every organic manure record goes to the after-closed-period check below, phone-synced ones too */
+      if (x.organic_kind) acApps.push({ id: x.id, src: src, field: l ? l.id : x.field, fieldName: l ? (l.name || '') : (x.fieldName || ''), land: (l && (l.landType === 'grass' || key === 'grass')) ? 'grass' : 'arable',
+                                        date: x.date, organic_kind: x.organic_kind, qty: x.qty, qty_unit: x.qty_unit, area_ha: x.area_ha });
     };
+    var acApps = [];
     (inp.inputs || []).forEach(function (x) {
       if (!x || x.kind !== 'fertiliser' || x.removed || !isoOk(x.date) || (from && x.date < from) || (to && x.date > to) || x.applied === false) return;
       var l = landBy[String(x.land)] || null, d = x.qty == null && x.n_pct == null ? null : x;
       var r = d ? inputN({ nation: k, applied: x.applied, n_pct: x.n_pct, p2o5_pct: x.p2o5_pct, k2o_pct: x.k2o_pct, qty: x.qty, qty_unit: x.qty_unit, area_ha: x.area_ha != null ? x.area_ha : (l ? l.area : null), organic_kind: x.organic_kind, kg_per_l: x.kg_per_l, avail_pct: x.avail_pct }, factors, law) : { refused: 'no N% or amount on this record (an older entry)', category: x.organic_kind ? (ORGANIC[x.organic_kind] || [])[1] : 'manufactured' };
-      push('crop', l, r, { id: x.id, date: x.date, area_ha: x.area_ha != null ? x.area_ha : (l ? l.area : null), product: x.product, n_pct: x.n_pct, qty: x.qty, qty_unit: x.qty_unit, closed_reason: x.closed_reason });
+      push('crop', l, r, { id: x.id, date: x.date, area_ha: x.area_ha != null ? x.area_ha : (l ? l.area : null), product: x.product, n_pct: x.n_pct, qty: x.qty, qty_unit: x.qty_unit, closed_reason: x.closed_reason, organic_kind: x.organic_kind || null });
     });
     (inp.spreads || []).forEach(function (s) {
       if (!s || !isoOk(s.date) || (from && s.date < from) || (to && s.date > to)) return;
@@ -1705,8 +1795,11 @@
       var typed = num(s.kg_n), r;
       if (typed !== null && ha > 0) { var org = ORGANIC[s.organic_kind] || [null, 'high_ran']; r = { organic: true, category: org[1], kgN: r2(typed), kgNHa: r2(typed / ha), availKgNHa: null, estimate: ['your kg N'] }; var AV0 = nat(law, k).crop_available_n, ta = num(s.avail_pct), av = ta !== null ? ta / 100 : (org[2] && AV0 ? num(AV0.value[org[2]]) : null); r.availKgNHa = av !== null ? r2(typed / ha * av) : null; if (av === null) r.estimate.push('crop-available N not worked out: type it from the supplier\u2019s analysis'); }
       else r = inputN({ nation: k, qty: s.qty, qty_unit: s.qty_unit === 'm3' ? 'm3' : 't', area_ha: ha, organic_kind: s.organic_kind, n_pct: s.n_pct, avail_pct: s.avail_pct }, factors, law);
-      push('spread', l, r, { id: s.id, date: s.date, area_ha: ha, product: s.label || 'Manure spread', field: s.field, fieldName: s.fieldName, qty: s.qty, qty_unit: s.qty_unit === 'm3' ? 'm3' : 't', closed_reason: s.closed_reason });
+      push('spread', l, r, { id: s.id, date: s.date, area_ha: ha, product: s.label || 'Manure spread', field: s.field, fieldName: s.fieldName, qty: s.qty, qty_unit: s.qty_unit === 'm3' ? 'm3' : 't', closed_reason: s.closed_reason, organic_kind: s.organic_kind || null });
     });
+    /* -477 (F1): the limits after the closed period, said in the row's note and as a job; the record stays as it was made */
+    var after = afterClosedCheck({ nation: k, nvz: inp.nvz, soil: inp.soil, apps: acApps }, law);
+    rows.forEach(function (r) { var h = after.byId[String(r.id)]; if (!h || !acApps.some(function (a) { return String(a.id) === String(r.id) && a.src === r.src; })) return; r.after = h.map(function (q) { return q.words; }).join(' '); r.note = (r.note ? r.note + '; ' : '') + 'After the closed period: ' + r.after; });
     rows.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
     /* crop N max per crop: total N over the area of the crop against the sum of each field's limit */
     var crops = {};
@@ -1727,7 +1820,7 @@
     var organic = fieldOrganicN(apps, inp.today, law, k, inp.nvz === true ? true : inp.nvz === false ? false : null);
     var missing = rows.filter(function (r) { return r.refused; }).length, closedN = rows.filter(function (r) { return r.closed; }).length;
     breaches.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
-    return { rows: rows, crops: cropList, organic: organic, missing: missing, closed: closedN, breaches: breaches, cols: NVZ_COLS, law_set: lawSet(law),
+    return { rows: rows, crops: cropList, organic: organic, missing: missing, closed: closedN, breaches: breaches, after: after.list, afterCite: after.cite || null, cols: NVZ_COLS, law_set: lawSet(law),
              over: cropList.filter(function (c) { return c.status === 'over'; }).length };
   }
   /* the CSV rows: exactly the screen's rows, in the screen's order */
@@ -1752,6 +1845,10 @@
     if (R && R.breaches) R.breaches.forEach(function (b) {
       add({ local_id: 'closed-spread:' + b.id, rule_id: 'closed-spread', kind: 'law', area: 'crops', title: (b.fieldName || 'A field') + ': spread in the closed period on ' + Dn(b.date),
             why: (b.product ? b.product + '. ' : '') + b.why + ' ' + b.reasonWords.charAt(0).toUpperCase() + b.reasonWords.slice(1) + '. If a lawful route covered it, add it to the record in Crops; if not, talk to your adviser. The record stays as it was made.', due: null, cta: 'crops' }); });
+    /* -477 (F1): a spreading over the limits after the closed period (amount, 3 weeks apart, Scotland one type) */
+    if (R && R.after) R.after.forEach(function (b) {
+      add({ local_id: 'after-closed:' + b.id, rule_id: 'after-closed', kind: 'law', area: 'crops', title: (b.fieldName || 'A field') + ': spread on ' + Dn(b.date) + ', over the limits after the closed period',
+            why: b.words.join(' ') + ' The record stays as it was made; talk to your adviser if it needs explaining.', due: null, cta: 'crops' }); });
     var S = inp.soil;
     if (S && (S.due || S.missing)) add({ local_id: 'soil-due:' + y, rule_id: 'soil-due', kind: S.law ? 'law' : 'scheme', area: 'crops', title: 'Soil: ' + (S.due + S.missing) + ' field' + (S.due + S.missing === 1 ? ' needs' : 's need') + ' a soil test',   /* -440 (R10, UX-48) */
       why: (S.law ? S.label + '.' : S.label + '. A scheme action, not law.') + ' One soil item with your soil management plan in Crops, Compliance.', due: null, cta: 'soil', shared: 'compliance-soil' });
@@ -2267,7 +2364,7 @@
     yearManure: yearManure, slurryInflow: slurryInflow, housedDays: housedDays, closedSpread: closedSpread, storePlan: storePlan,
     sheepReturnPrefill: sheepReturnPrefill, parseRegisterCsv: parseRegisterCsv, registerCompare: registerCompare, registerOpen: registerOpen, carryAnswers: carryAnswers, tagKey: tagKey, parseDate: parseDate, legalJobs: legalJobs, inputsHash: inputsHash,
     /* Phase 2 */
-    cropKey: cropKey, closedCropKind: closedCropKind, nmax: nmax, closedPeriodHit: closedPeriodHit, inputN: inputN, fieldOrganicN: fieldOrganicN, nPlan: nPlan, ureaCheck: ureaCheck,
+    cropKey: cropKey, closedCropKind: closedCropKind, nmax: nmax, closedPeriodHit: closedPeriodHit, afterClosedCheck: afterClosedCheck, acKind: acKind, inputN: inputN, fieldOrganicN: fieldOrganicN, nPlan: nPlan, ureaCheck: ureaCheck,
     soilDue: soilDue, nvzRecords: nvzRecords, nvzCsvRows: nvzCsvRows, nitrogenJobs: nitrogenJobs, NVZ_COLS: NVZ_COLS,
     /* Phase 4 */
     footprint: footprint, stockGroups: stockGroups, grazeShare: grazeShare, n2oMethod: n2oMethod, waterUse: waterUse, habitatSummary: habitatSummary, targetProgress: targetProgress, HAB_KINDS: HAB_KINDS,

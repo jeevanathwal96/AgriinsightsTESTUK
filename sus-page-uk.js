@@ -284,7 +284,7 @@
   }
   function inputs() {
     var LS = W.ST_LS || {}, st = set(), t = today();
-    return { nation: nationKey(), year: +t.slice(0, 4), today: t,
+    return { nation: nationKey(), year: +t.slice(0, 4), today: t, organicStatus: orgStatus(),   /* -477 (F3): in the inputs, so the cached result follows a change in Settings */
       /* -440 (R6): a generic "Beef cattle" herd reads as the kind the farmer answered (finishing cattle use the beef rows) */
       herds: (LS.herd || []).filter(function (h) { return h && !h.removed && !h.planned; }).map(function (h) { var bk = genericBeef(h) && (st.beefKind || {})[h.id]; return { id: h.id, type: bk === 'store_cattle' ? 'Store/finishing cattle' : h.type, qty: h.qty, classes: bk === 'store_cattle' && h.classes ? h.classes.map(function (c) { return c.k === 'cows' ? { k: 'heifers', n: c.n } : c; }) : (h.classes || null) }; }),
       animals: (LS.animals || []).map(function (a) { return { herd: a.herd, sex: a.sex, cls: a.cls, dob: a.dob, status: a.status }; }),
@@ -1230,8 +1230,12 @@
   }
   /* -439-sus6 (owner decision "closed" a): a closed-period date is never refused. The farmer picks why; "None: possible
      breach" is a reason. The list is the law table's lawful routes for this nation (closed.lawful_routes). */
+  /* -477 (F3, owner pick a): the farm's organic status from Settings (farms.prefs.org): 'organic' | 'converting' | 'none' | null (not
+     answered). The "organic holding" route is offered only to an organic or converting farm. */
+  function orgStatus() { var o = W.ST && W.ST.organicStatus; return o && typeof o === 'object' && /^(organic|converting|none)$/.test(o.status || '') ? o.status : null; }
+  function orgOn() { var s0 = orgStatus(); return s0 === 'organic' || s0 === 'converting'; }
   function whyOptions() {
-    var L = LAW(), k = nationKey(), C = L && k && L.nations[k] ? L.nations[k].closed.value : null, o = (C && C.lawful_routes ? C.lawful_routes : []).map(function (r) { return [r.value.id, r.label]; });
+    var L = LAW(), k = nationKey(), C = L && k && L.nations[k] ? L.nations[k].closed.value : null, o = (C && C.lawful_routes ? C.lawful_routes : []).filter(function (r) { return r.value.id !== 'organic' || orgOn(); }).map(function (r) { return [r.value.id, r.label]; });
     o.push(['none', 'None: possible breach']); return o;
   }
   function whySelect(id) { return '<label class="sus-f" id="' + id + '-row"><span>If this date is in a closed period, why?</span><select id="' + id + '"><option value="">Choose (only needed in a closed period)</option>' + whyOptions().map(function (o) { return '<option value="' + e(o[0]) + '">' + e(o[1]) + '</option>'; }).join('') + '</select></label>'; }
@@ -1262,7 +1266,10 @@
     var m = { id: uid('mm'), kind: kind, on: on0, manure: val('sus-m-man'), qty: q, unit: val('sus-m-unit') || 't', kgN: k !== null && k >= 0 ? k : null, toName: String(val('sus-m-to')).slice(0, 120), toCph: String(val('sus-m-cph')).slice(0, 20),
               field: L0 ? L0.id : null, areaHa: L0 ? (ar !== null ? ar : (L0.area || null)) : null, _new: true };
     var late = kind === 'spread' ? lateCheck(on0) : null;   /* -445 (decision 1): always saved; the toast says it was late */
-    var go = function (msg) { S().manureMoves.push(m); _ui.mf = null; save((msg || 'Saved') + (late ? '. ' + late.words : '')); };
+    /* -477 (F1): the limits after the closed period (amount, 3 weeks apart, Scotland one type): saved with the warning, never refused */
+    var aft = kind === 'spread' && MOVE_ORG[m.manure] ? acCheck([{ id: '_new', field: m.field, fieldName: L0 ? L0.name : '', land: L0 && L0.landType === 'grass' ? 'grass' : 'arable', date: on0, organic_kind: MOVE_ORG[m.manure], qty: q, qty_unit: m.unit, area_ha: m.areaHa }]) : null;
+    if (aft) _ui.lastAfter = aft;
+    var go = function (msg) { S().manureMoves.push(m); _ui.mf = null; save((msg || 'Saved') + (late ? '. ' + late.words : '') + (aft ? '. Saved with a warning, after the closed period: ' + aft.replace(/\n/g, ' ') : '')); };
     /* Phase 2 (R13): the one closed-period check, the same function as the Crops input form. -439-sus6: never refused. */
     var hit = spreadCheck(m), why = val('sus-m-why');
     if (hit) {
@@ -1435,7 +1442,7 @@
   }
   function nCompute(inp) {
     var E = EN(), L = LAW(), F = FAC() || {}, n = inp.n, t = inp.today, nv = inp.nvz ? inp.nvz.inNvz : null;
-    var rec = E.nvzRecords({ nation: inp.nation, nvz: nv, today: t, from: E._util.yearFrom ? E._util.yearFrom(t) : E._util.addDays(t, -364), to: t, lands: n.lands, inputs: n.inputs, spreads: n.spreads, soil: inp.soil, north: n.north }, L, F);
+    var rec = E.nvzRecords({ nation: inp.nation, nvz: nv, today: t, from: E._util.yearFrom ? E._util.yearFrom(t) : E._util.addDays(t, -364), to: t, lands: n.lands, inputs: n.inputs, spreads: n.spreads, soil: inp.soil, north: n.north, organicStatus: orgStatus() }, L, F);
     var cropFields = n.lands.filter(function (l) { return l.kind === 'crop'; });
     var soil = cropFields.length ? E.soilDue(inp.nation, cropFields, n.tests, t, L) : null;
     var urea = n.inputs.map(function (x) { return Object.assign({ id: x.id, date: x.date, product: x.product }, E.ureaCheck({ nation: inp.nation, member: n.member, appliedOn: x.date, n_form: x.n_form, product: x.product }, L)); }).filter(function (u) { return u.applies; });
@@ -1651,7 +1658,7 @@
     var c = compute(), E = EN(), L = LAW(); if (!c || !L || !c.nation) { el.textContent = ''; return; }
     var org = type === 'org', ok = v('ci-n-ok'), cat = org ? (/fym/.test(ok) ? 'fym' : 'high_ran') : 'manufactured', hit = null, unk = null, why0 = null, rs = null, per = [];
     (ids.length ? ids : [null]).forEach(function (id) { var L0 = id != null ? landOf(id) : null, key = L0 ? E.cropKey(L0.crop, L0.planted) : null;
-      var r = E.closedPeriodHit({ nation: c.nation, nvz: c.nvz.inNvz, land: L0 && L0.landType === 'grass' ? 'grass' : 'arable', soil: c.inputs.soil, product: cat, date: date, crop: key, cropName: L0 ? L0.crop : null, organicKind: org ? ok : null, sownOn: L0 ? L0.planted : null, north: c.inputs.n.north }, L);
+      var r = E.closedPeriodHit({ nation: c.nation, nvz: c.nvz.inNvz, land: L0 && L0.landType === 'grass' ? 'grass' : 'arable', soil: c.inputs.soil, product: cat, date: date, crop: key, cropName: L0 ? L0.crop : null, organicKind: org ? ok : null, sownOn: L0 ? L0.planted : null, north: c.inputs.n.north, organicStatus: orgStatus() }, L);
       if (r.hit) { rs = andReasons(rs, r.reasons); per.push({ r: r.reasons }); if (!hit) hit = (L0 ? L0.name + ': ' : '') + r.why; } else if (r.unknown) unk = r.why; else if (!why0 && r.why) why0 = r.why; });
     var what = org ? (cat === 'fym' ? 'FYM' : 'slurry or other manure') : 'manufactured fertiliser', d = D(date) + ': ';
     el.textContent = hit ? d + 'in a closed period for ' + what + '. ' + hit : unk ? d + unk : d + 'no closed period for ' + what + ' in ' + NAT[c.nation] + (why0 && /solid manure/.test(why0) ? ' (no closed period for solid manure here)' : '') + '.';
@@ -1691,7 +1698,7 @@
     ciWire();
   }
   /* read the block; check the closed period and the urea rule for every field ticked. One engine function decides. */
-  function ciRead(landIds, date, product) {
+  function ciRead(landIds, date, product, editId) {
     if (!on()) return {};
     var v = function (id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
     var type = v('ci-n-type'), app = v('ci-n-app');
@@ -1717,7 +1724,7 @@
     var cat = org ? (/fym/.test(ok) ? 'fym' : 'high_ran') : 'manufactured', worst = null, msgs = [], out0 = {};
     landIds.forEach(function (id) {
       var L0 = landOf(id), key = L0 ? E.cropKey(L0.crop, L0.planted) : null;
-      var r = E.closedPeriodHit({ nation: c.nation, nvz: c.nvz.inNvz, land: L0 && L0.landType === 'grass' ? 'grass' : 'arable', soil: c.inputs.soil, product: cat, date: date, crop: key, cropName: L0 ? L0.crop : null, organicKind: org ? ok : null, sownOn: L0 ? L0.planted : null, north: c.inputs.n.north }, L);
+      var r = E.closedPeriodHit({ nation: c.nation, nvz: c.nvz.inNvz, land: L0 && L0.landType === 'grass' ? 'grass' : 'arable', soil: c.inputs.soil, product: cat, date: date, crop: key, cropName: L0 ? L0.crop : null, organicKind: org ? ok : null, sownOn: L0 ? L0.planted : null, north: c.inputs.n.north, organicStatus: orgStatus() }, L);
       if (r.hit) { msgs.push((L0 ? L0.name + ': ' : '') + r.why + (r.exception ? ' ' + r.exception : '')); worst = 'warn'; out0.reasons = andReasons(out0.reasons, r.reasons); (out0.per = out0.per || []).push({ r: r.reasons });
         /* -441c: the crop exception has a ceiling (e.g. winter oilseed rape 30 kg N/ha, SI 2015/668 reg 22(5)); say so when this spreading is over it */
         if (r.exceptionMax != null && !org) { var xn = E.inputN({ applied: true, n_pct: pct, qty: q, qty_unit: unit, area_ha: area !== null ? area : (L0 && L0.area) || null }, FAC(), L);
@@ -1725,6 +1732,9 @@
       else if (r.unknown && !worst) { worst = 'ask'; msgs.push(r.why); }
     });
     var out = { nut: nut }, lt = lateCheck(date); if (lt) out.late = lt.words;   /* -445 (decision 1): said, never refused */
+    /* -477 (F1): the limits after the closed period, for every field ticked; a correction is checked without its own old record */
+    if (org) { var acs = landIds.map(function (id, i) { var L0 = landOf(id); return { id: '_new' + i, field: id, fieldName: L0 ? L0.name : '', land: L0 && L0.landType === 'grass' ? 'grass' : 'arable', date: date, organic_kind: ok, qty: q, qty_unit: unit, area_ha: area !== null ? area : (L0 ? L0.area : null) }; });
+      var aw = acCheck(acs, editId); if (aw) out.after = aw + '\n\nIt is saved with this warning.'; }
     /* -439-sus6: never refused; the farmer says why, and the record is saved with the warning and the reason */
     if (worst === 'warn') {
       var why = v('ci-n-why');
@@ -1739,11 +1749,29 @@
     return out;
   }
   function storeAdd(row) { var s = S(); if (!s) return; s.fertStore.push(row); save('Added to the fertiliser store. Log it on a field when it is spread'); }
+  /* -477 (F1, owner pick a): the limits after the closed period. Every organic manure spreading on the farm (Crops inputs and
+     Livestock -> Manure) goes to the one engine check (SusEngineUK.afterClosedCheck); a form checks only its own new or corrected
+     record (cands) against the others. Warns, never refuses. */
+  function acExisting(skipId) {
+    var n = nInputs(), out = [], sk = skipId == null ? null : String(skipId);
+    n.inputs.forEach(function (x) { if (!x || !x.organic_kind || x.applied === false || (sk !== null && String(x.id) === sk)) return; var L0 = landOf(x.land);
+      out.push({ id: 'ci:' + x.id, field: x.land, fieldName: L0 ? L0.name : '', land: L0 && L0.landType === 'grass' ? 'grass' : 'arable', date: x.date, organic_kind: x.organic_kind, qty: x.qty, qty_unit: x.qty_unit, area_ha: x.area_ha != null ? x.area_ha : (L0 ? L0.area : null) }); });
+    n.spreads.forEach(function (x) { if (!x || !x.organic_kind || (sk !== null && String(x.id) === sk)) return; var L0 = x.field != null ? landOf(x.field) : null;
+      out.push({ id: 'mm:' + x.id, field: x.field, fieldName: x.fieldName, land: L0 && L0.landType === 'grass' ? 'grass' : 'arable', date: x.date, organic_kind: x.organic_kind, qty: x.qty, qty_unit: x.qty_unit, area_ha: x.area_ha != null ? x.area_ha : (L0 ? L0.area : null) }); });
+    return out;
+  }
+  function acCheck(cands, skipId) {
+    var c = compute(), E = EN(), L = LAW(); if (!c || !c.nation || !L || !E || !E.afterClosedCheck || !cands.length) return null;
+    var r = E.afterClosedCheck({ nation: c.nation, nvz: c.nvz.inNvz, soil: c.inputs.soil, apps: acExisting(skipId).concat(cands), only: cands.map(function (x) { return x.id; }) }, L);
+    if (!r.list.length) return null;
+    return r.list.map(function (h) { return (h.fieldName ? h.fieldName + ': ' : '') + h.words.join(' '); }).join('\n');
+  }
+  W.susAfterClosed = acCheck;
   /* the same check for a manure spreading recorded in Livestock -> Manure (the Sustainability form) */
   function spreadCheck(m) {
     var c = compute(), E = EN(), L = LAW(); if (!c || !L || m.kind !== 'spread') return null;
     var L0 = m.field != null ? landOf(m.field) : null, ok = MOVE_ORG[m.manure], cat = /fym/.test(ok || '') ? 'fym' : 'high_ran';
-    var r = E.closedPeriodHit({ nation: c.nation, nvz: c.nvz.inNvz, land: L0 && L0.landType === 'grass' ? 'grass' : 'arable', soil: c.inputs.soil, product: cat, date: m.on, crop: L0 ? E.cropKey(L0.crop, L0.planted) : null, cropName: L0 ? L0.crop : null, organicKind: ok || null, sownOn: L0 ? L0.planted : null, north: c.inputs.n.north }, L);
+    var r = E.closedPeriodHit({ nation: c.nation, nvz: c.nvz.inNvz, land: L0 && L0.landType === 'grass' ? 'grass' : 'arable', soil: c.inputs.soil, product: cat, date: m.on, crop: L0 ? E.cropKey(L0.crop, L0.planted) : null, cropName: L0 ? L0.crop : null, organicKind: ok || null, sownOn: L0 ? L0.planted : null, north: c.inputs.n.north, organicStatus: orgStatus() }, L);
     return r.hit ? r : null;
   }
   function nResult() { var c = compute(); if (!c || !c.n) return null; var R = c.n.rec, worst = 0; Object.keys(R.organic.fields).forEach(function (f) { worst = Math.max(worst, R.organic.fields[f].worstKgHa); });

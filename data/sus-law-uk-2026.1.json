@@ -2,7 +2,7 @@
  "id": "sus-law-uk",
  "version": "2026.1",
  "compiled": "2026-11-24",
- "about": "UK legal values for the Sustainability engine (sus-engine-uk.js). Every row carries source, source_url, status, version and checked_on. Nations: E England, W Wales, S Scotland, N Northern Ireland. Phase 0 (PREBUILD-CHECK-V53 §4.2). Phase 2 (-435-sus2) adds crop N max (nmax), closed periods per product (fym, absolute, exceptions), soil testing (soil) and the Red Tractor urea standard (limits.urea_rt). Phase 4 (-436-sus4, 15 Nov 2026) adds abstraction thresholds per nation (R14). The register import (-438-sus5r, 15 Nov 2026) adds the reporting windows per nation (register: birth_days, death_days, move_days_cattle, move_days_sheep; RESEARCH-DECISIONS-NOV-2026.md section E). -439-sus6 (15 Nov 2026): owner standing rule, nothing from the mock-up. Closed periods never refuse (record with a reason), Scotland bagged-N exceptions, worst-4-months SSAFO, NI goats 5 Jan, crop-available N per nation in law, NI register rows confirmed, Scotland WFP soil pH P K C, and every product choice labelled. -445 (24 Nov 2026, owner decision \"recorded late\"): closed.record_rule.value.within_days per nation - England and Wales 7 days (SI 2015/668 reg 31, WSI 2021/77 reg 40), Scotland and Northern Ireland null (no per-spreading limit); additive, so the version stays 2026.1.",
+ "about": "UK legal values for the Sustainability engine (sus-engine-uk.js). Every row carries source, source_url, status, version and checked_on. Nations: E England, W Wales, S Scotland, N Northern Ireland. Phase 0 (PREBUILD-CHECK-V53 §4.2). Phase 2 (-435-sus2) adds crop N max (nmax), closed periods per product (fym, absolute, exceptions), soil testing (soil) and the Red Tractor urea standard (limits.urea_rt). Phase 4 (-436-sus4, 15 Nov 2026) adds abstraction thresholds per nation (R14). The register import (-438-sus5r, 15 Nov 2026) adds the reporting windows per nation (register: birth_days, death_days, move_days_cattle, move_days_sheep; RESEARCH-DECISIONS-NOV-2026.md section E). -439-sus6 (15 Nov 2026): owner standing rule, nothing from the mock-up. Closed periods never refuse (record with a reason), Scotland bagged-N exceptions, worst-4-months SSAFO, NI goats 5 Jan, crop-available N per nation in law, NI register rows confirmed, Scotland WFP soil pH P K C, and every product choice labelled. -445 (24 Nov 2026, owner decision \"recorded late\"): closed.record_rule.value.within_days per nation - England and Wales 7 days (SI 2015/668 reg 31, WSI 2021/77 reg 40), Scotland and Northern Ireland null (no per-spreading limit); additive, so the version stays 2026.1. -477 (15 Dec 2026, owner pick F1 a): nations.X.after_closed, the limits after the closed period (England SI 2015/668 reg 20(5), Wales WSI 2021/77 reg 21, Scotland SSI 2008/298 reg 21, Sch 4 and reg 23; Northern Ireland on the switch-on list); additive, so the version stays 2026.1.",
  "status_values": {
   "confirmed": "read from the regulation or the regulator's page on checked_on",
   "estimate": "not a legal value, or not confirmed; always shown tagged",
@@ -819,6 +819,45 @@
     "version": "2026.1",
     "checked_on": "2026-11-14",
     "note": "\"slurry\" = organic manure with high readily available N (slurry, poultry manure, liquid digestate). Phase 2: \"fym\" = solid manure with low readily available N (none in England, Wales and Scotland; NI 31 Oct-31 Jan, reg 7(4)). \"no_exception_in_law\" only changes the wording; the app never refuses a date (-439-sus6)."
+   },
+   "after_closed": {
+    "value": {
+     "scope": "nvz",
+     "before_days": null,
+     "to": "02-end",
+     "max": {
+      "slurry": {
+       "value": 30,
+       "unit": "m3/ha"
+      },
+      "poultry": {
+       "value": 8,
+       "unit": "t/ha"
+      }
+     },
+     "one_type": false,
+     "gap_days": 21,
+     "gap_kinds": [
+      "slurry",
+      "poultry"
+     ],
+     "gap_in": "window",
+     "not_covered": [
+      "digestate"
+     ],
+     "ref": "SI 2015/668 reg 20(5)"
+    },
+    "label": "From the end of the closed period until the end of February: at most 30 m³/ha of slurry or 8 t/ha of poultry manure at any one time, and at least three weeks between spreadings",
+    "source": "SI 2015/668 reg 20(5) (read 15 Dec 2026); GOV.UK Using nitrogen fertilisers in nitrate vulnerable zones (updated 1 Jan 2024, read 15 Dec 2026)",
+    "source_url": "https://www.legislation.gov.uk/uksi/2015/668/regulation/20",
+    "status": "confirmed",
+    "version": "2026.1",
+    "checked_on": "2026-12-15",
+    "quote": "the maximum amount of slurry that may be spread at any one time is 30 cubic metres per hectare",
+    "also": [
+     "https://www.gov.uk/guidance/using-nitrogen-fertilisers-in-nitrate-vulnerable-zones"
+    ],
+    "note": "-477 F1 (owner pick a). Applies to holdings in an NVZ (reg 2: \"holding\" is land within an NVZ). \"slurry\" (reg 2) is excreta of livestock other than poultry, pumpable; poultry manure is not defined, so the app counts poultry litter and layer manure (its high-RAN poultry kinds). Liquid digestate: not in the reg 2 slurry definition and not named in reg 20(5) or the GOV.UK section, so it is NOT checked here until the owner confirms (owner question, 15 Dec 2026). The window starts the day after the high-RAN closed period for the field ends (grass other soils 31 Jan, sandy or shallow 31 Dec). Warn, never refuse."
    },
    "sheep_return": {
     "value": {
@@ -1768,6 +1807,42 @@
     "version": "2026.1",
     "checked_on": "2026-11-14",
     "note": "Phase 2: \"fym\" = solid manure with low readily available N (none in England, Wales and Scotland; NI 31 Oct-31 Jan, reg 7(4)). \"no_exception_in_law\" only changes the wording; the app never refuses a date (-439-sus6)."
+   },
+   "after_closed": {
+    "value": {
+     "scope": "all",
+     "before_days": null,
+     "to": "02-end",
+     "max": {
+      "slurry": {
+       "value": 30,
+       "unit": "m3/ha"
+      },
+      "poultry": {
+       "value": 8,
+       "unit": "t/ha"
+      }
+     },
+     "one_type": false,
+     "gap_days": 21,
+     "gap_kinds": [
+      "slurry",
+      "poultry"
+     ],
+     "gap_in": "window",
+     "not_covered": [
+      "digestate"
+     ],
+     "ref": "WSI 2021/77 reg 21"
+    },
+    "label": "From the end of the closed period until the end of February: at most 30 m³/ha of slurry or 8 t/ha of poultry manure at any one time, and at least three weeks between each spreading",
+    "source": "WSI 2021/77 reg 21 (in force 1 Apr 2021, read 15 Dec 2026)",
+    "source_url": "https://www.legislation.gov.uk/wsi/2021/77/regulation/21",
+    "status": "confirmed",
+    "version": "2026.1",
+    "checked_on": "2026-12-15",
+    "quote": "there must be at least three weeks between each spreading",
+    "note": "-477 F1 (owner pick a). The Wales regulations apply to every holding in Wales (reg 1(2): \"These Regulations apply in relation to Wales\"; reg 3 \"holding\" is all land at the occupier's disposal, no NVZ test), so the check runs whatever the NVZ answer. \"slurry\" (reg 3) is livestock excreta other than poultry, pumpable. Liquid digestate not checked pending the owner (as England). Warn, never refuse."
    },
    "sheep_return": {
     "value": {
@@ -2726,6 +2801,47 @@
     "checked_on": "2026-11-14",
     "note": "Phase 2: \"fym\" = solid manure with low readily available N (none in England, Wales and Scotland; NI 31 Oct-31 Jan, reg 7(4)). \"no_exception_in_law\" only changes the wording; the app never refuses a date (-439-sus6)."
    },
+   "after_closed": {
+    "value": {
+     "scope": "nvz",
+     "before_days": 28,
+     "to": "02-14",
+     "max": {
+      "slurry": {
+       "value": 30,
+       "unit": "m3/ha"
+      },
+      "poultry": {
+       "value": 5,
+       "unit": "t/ha"
+      }
+     },
+     "one_type": true,
+     "gap_days": 21,
+     "gap_kinds": [
+      "slurry",
+      "poultry",
+      "fym"
+     ],
+     "gap_in": "all_year",
+     "not_covered": [
+      "digestate"
+     ],
+     "ref": "SSI 2008/298 reg 21 and Schedule 4"
+    },
+    "label": "The 4 weeks before the closed period and from its end until 14 February: at most 30 m³/ha of high available N manure (other than poultry manure) or 5 t/ha of poultry manure, and only one of those two types; at least 3 weeks between applications of livestock manure all year",
+    "source": "SSI 2008/298 reg 21 and Schedule 4 (quantities), reg 23 (3 weeks between applications of livestock manure), reg 4(1) (farms in an NVZ) (read 15 Dec 2026)",
+    "source_url": "https://www.legislation.gov.uk/ssi/2008/298/regulation/21",
+    "status": "confirmed",
+    "version": "2026.1",
+    "checked_on": "2026-12-15",
+    "also": [
+     "https://www.legislation.gov.uk/ssi/2008/298/schedule/4",
+     "https://www.legislation.gov.uk/ssi/2008/298/regulation/23",
+     "https://www.legislation.gov.uk/ssi/2008/298/regulation/4"
+    ],
+    "note": "-477 F1 (owner pick a). Schedule 4: \"Manures and fertilisers with high available nitrogen content, other than poultry manure\" 30 m³/ha; \"Poultry manure\" 5 tonnes/ha. Reg 21(1)(a)-(b): 4 weeks prior to the first day of the reg 20 prohibition, and from the day after it ends until 14 February, both dates inclusive; reg 21(2): only one of the two types in such a period. Reg 23: \"A period of at least 3 weeks must elapse between each completed application of livestock manure to an area on the farm\" (all livestock manure, FYM too, all year). Read per application (the farm advice service summary says \"must not apply more than 5 tonnes/ha\"); whether the quantity is a total for the whole period is an owner question. Digestate not checked pending the owner. Warn, never refuse."
+   },
    "sheep_return": {
     "value": {
      "count_from": "12-01",
@@ -3615,6 +3731,16 @@
     "version": "2026.1",
     "checked_on": "2026-11-14",
     "note": "Non-grass crops may get chemical N in the closed period with a demonstrable crop requirement (reg 7(2)). NAP 2019 still in force; DAERA consulted on NAP 2026-29 / 2027-30 (closed 7 Sep 2026). Re-check before NI launch. Phase 2: \"fym\" = solid manure with low readily available N (none in England, Wales and Scotland; NI 31 Oct-31 Jan, reg 7(4)). \"no_exception_in_law\" only changes the wording; the app never refuses a date (-439-sus6)."
+   },
+   "after_closed": {
+    "value": null,
+    "label": "Northern Ireland: limits after the closed period are on the NI switch-on list (not checked)",
+    "source": "Owner pick F1 (a), 15 Dec 2026: the Northern Ireland rules go on the NI switch-on list",
+    "source_url": "https://www.legislation.gov.uk/nisr/2019/81",
+    "status": "pending",
+    "version": "2026.1",
+    "checked_on": "2026-12-15",
+    "note": "-477 F1: no check in Northern Ireland until it is switched on; the NI rules were not researched in this release."
    },
    "sheep_return": {
     "value": {

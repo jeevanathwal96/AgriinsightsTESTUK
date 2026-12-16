@@ -3680,6 +3680,9 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     Object.keys(L).forEach(function(k){ var l = L[k], v = out[k]; if(!l || typeof l !== 'object') return; if(!v || (+l.at || 0) > (+v.at || 0)) out[k] = l; });
     return out;
   }
+  /* -477 (F2): the shape of prefs.common, lists only */
+  function _commonClean(c){ c = (c && typeof c === 'object') ? c : {}; var L = function(x){ return Array.isArray(x) ? x.filter(function(r){ return r && typeof r === 'object' && r.id; }) : []; };
+    return { rights: L(c.rights), crofts: L(c.crofts), stock: L(c.stock) }; }
   function _profPrefsApply(prefs, p){
     if(!p || !prefs || typeof prefs!=='object') return p;
     if(prefs.poa   && typeof prefs.poa==='object')   p.poaHmrc     = prefs.poa;
@@ -3715,10 +3718,18 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(prefs.ent && typeof prefs.ent==='object' && /^\d{4}-\d{2}-\d{2}$/.test(String(prefs.ent.from||''))){ p.companyFrom = prefs.ent.from; p.entityBefore = (prefs.ent.before==='partnership')?'partnership':'sole'; }
     if(prefs.basis && typeof prefs.basis==='object') p.basisYears = prefs.basis;   /* -474 (JT-07): each past tax year's profit basis */
     if(prefs.badj && typeof prefs.badj==='object') p.basisAdj = prefs.badj;   /* -476 (JT-07): the farmer's figures for leaving the cash basis ({fy:{debtors,bills,advance}}). Prefs, no SQL. */
+    if(prefs.org && typeof prefs.org==='object') p.organicStatus = prefs.org;   /* -477 (F3): organic status, conversion dates, control body, licence and the sale tags. Prefs, no SQL. */
     if(prefs.oth && typeof prefs.oth==='object') p.otherIncome = prefs.oth;   /* -474 (UCA-07): other income and tax taken, by tax year */
+    /* -477 (F2): rights of common, crofts and stock on a common ({rights, crofts, stock}). Farm-level, never queried: prefs, no SQL. */
+    if(prefs.common && typeof prefs.common==='object') p.commonLand = _commonClean(prefs.common);
     if(typeof prefs.trade==='string' && /^\d{4}-\d{2}-\d{2}$/.test(prefs.trade)) p.tradeFrom = prefs.trade;   /* -474 (UCB-05) */
     if(typeof prefs.lossClaim==='boolean') p.lossClaim = prefs.lossClaim;   /* -474 (UCB-02) */
     if(prefs.ct && typeof prefs.ct==='object'){ if(+prefs.ct.assoc>0) p.ctAssoc = +prefs.ct.assoc; if(+prefs.ct.months>0 && +prefs.ct.months<12) p.ctMonths = +prefs.ct.months; }
+    /* -477 (F4 a): each orchard block's blossom records by year ({"<block local_id>":{"2027":{firstBloom,fullBloom,petalFall,
+       frostNights:[],hives:[]}}}) and each orchard spray's type ({"<spray local_id>":"insecticide"}). Farm records nothing
+       queries relationally: prefs, no SQL (orchard_blocks and orchard_sprays have no column for them). */
+    if(prefs.bloom && typeof prefs.bloom==='object') p.bloomRecs = prefs.bloom;
+    if(prefs.sprayKind && typeof prefs.sprayKind==='object') p.orSprayKind = prefs.sprayKind;
     return p;
   }
   function _profPrefsNext(prev, st){
@@ -3739,11 +3750,18 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(st && st.loanSplit && typeof st.loanSplit==='object' && Object.keys(st.loanSplit).length){ next.lsplit = _lsplitMerge(next.lsplit, st.loanSplit); has=true; }   /* -475 (JM-07 a) */
     if(st && st.basisYears && typeof st.basisYears==='object'){ next.basis = st.basisYears; has=true; }   /* -474 (JT-07) */
     if(st && st.basisAdj && typeof st.basisAdj==='object'){ next.badj = st.basisAdj; has=true; }   /* -476 (JT-07) */
+    if(st && st.organicStatus && typeof st.organicStatus==='object'){ next.org = st.organicStatus; has=true; }   /* -477 (F3) */
     if(st && st.otherIncome && typeof st.otherIncome==='object'){ next.oth = st.otherIncome; has=true; }   /* -474 (UCA-07) */
+    /* -477 (F2): sent once the farm has a record, or the server already holds the key (so removing the last one, or a fresh start,
+       reaches it). A farm that never used it never gets an empty key written (no write on load). */
+    if(st && st.commonLand && typeof st.commonLand==='object'){ var _cm = _commonClean(st.commonLand);
+      if(_cm.rights.length || _cm.crofts.length || _cm.stock.length || (next.common && typeof next.common==='object')){ next.common = _cm; has=true; } }
     if(st && st.tradeFrom!==undefined){ next.trade = st.tradeFrom||null; has=true; }   /* -474 (UCB-05) */
     if(st && typeof st.lossClaim==='boolean'){ next.lossClaim = st.lossClaim; has=true; }   /* -474 (UCB-02) */
     if(st && st.companyFrom!==undefined){ next.ent = st.companyFrom ? { from: st.companyFrom, before: st.entityBefore||'sole' } : null; has=true; }   /* -474 (JT-05) */
     if(st && (st.ctAssoc!=null || st.ctMonths!=null)){ next.ct = { assoc: +st.ctAssoc||0, months: +st.ctMonths||12 }; has=true; }   /* -474 (TAX-006) */
+    if(st && st.bloomRecs && typeof st.bloomRecs==='object'){ next.bloom = st.bloomRecs; has=true; }   /* -477 (F4 a) */
+    if(st && st.orSprayKind && typeof st.orSprayKind==='object'){ next.sprayKind = st.orSprayKind; has=true; }   /* -477 (F4 a) */
     return has ? next : null;
   }
 
