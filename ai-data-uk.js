@@ -409,7 +409,9 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   let CAN_ANIMAL_REG   = false;   /* animals.registered_at / passport_at / passport */   /* crop_inputs:    the same four */
   let CAN_HARV_FIX      = false;   // orchard_harvest:      the same four (-467, pick_treatment_corrections.sql)
   let CAN_TREAT_FIX     = false;   // livestock_treatments: the same four
-  let CAN_TREAT_WD      = false;   /* -478: livestock_treatments.wd_basis (tools/uk-478-treat-wd-basis.sql) */
+  let CAN_TREAT_WD      = false;
+  let CAN_TREAT_DET     = false;   /* medicine B1: livestock_treatments.details (tools/uk-med-b1.sql) */
+  let CAN_MED_B1        = false;   /* medicine B1: livestock_med_buys + livestock_med_disposals (same script) */   /* -478: livestock_treatments.wd_basis (tools/uk-478-treat-wd-basis.sql) */
   /* The rest of the record (uk-spray-ni-record.sql, signed off 23 Sep 2026): growth stage,
      how it was applied, the buffer decision and the EAMU on each spray; the field number
      and crop code on each field and block. One flag a table, one ALTER a table. */
@@ -530,7 +532,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     ['category_rules','match_text'], ['category_rules','hits'],
     ['orchard_sprays','att'], ['crop_inputs','act'], ['orchard_sprays','act'],
     ['orchard_sprays','removed_at'], ['crop_inputs','removed_at'],
-    ['orchard_harvest','removed_at'], ['livestock_treatments','removed_at'], ['livestock_treatments','wd_basis'],
+    ['orchard_harvest','removed_at'], ['livestock_treatments','removed_at'], ['livestock_treatments','wd_basis'], ['livestock_treatments','details'], ['livestock_med_buys','local_id'], ['livestock_med_disposals','local_id'],
     ['crop_inputs','bbch'], ['orchard_sprays','bbch'], ['crop_lands','field_ref'], ['orchard_blocks','field_ref'],
     ['crop_inputs','situation'], ['orchard_sprays','situation'],
     ['workers','tax_code'], ['pay_runs','lines'], ['workers','p45_pay'], ['worker_settings','contract_extra'],
@@ -613,6 +615,9 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     CAN_HARV_FIX       = keep(CAN_HARV_FIX,      'orchard_harvest','removed_at');
     CAN_TREAT_FIX      = keep(CAN_TREAT_FIX,     'livestock_treatments','removed_at');
     CAN_TREAT_WD       = keep(CAN_TREAT_WD,      'livestock_treatments','wd_basis');
+    CAN_TREAT_DET      = keep(CAN_TREAT_DET,     'livestock_treatments','details');
+    /* Both tables come from one script: they are only used when both answer. */
+    CAN_MED_B1         = keep(CAN_MED_B1,        'livestock_med_buys','local_id') && keep(CAN_MED_B1, 'livestock_med_disposals','local_id');
     CAN_INPUT_NI      = keep(CAN_INPUT_NI,      'crop_inputs','bbch');
     CAN_ORCH_NI       = keep(CAN_ORCH_NI,       'orchard_sprays','bbch');
     CAN_LAND_NI       = keep(CAN_LAND_NI,       'crop_lands','field_ref');
@@ -2261,16 +2266,42 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(live.length){ const e=(await client().from(table).upsert(live,{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
     if(gone.length){ const e=(await client().from(table).upsert(gone,{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
   }
-  function treatToDb(t,fid){ var row = { farm_id:fid, local_id:String(t.id), herd_local_id:(t.herd!=null)?String(t.herd):null, kind:t.kind||null, product:t.product||null, reg:t.reg||null, act:t.act||null, abx:(t.abx!=null)?!!t.abx:null, target:t.target||null, head:(t.head!=null)?parseInt(t.head,10):null, tags:t.tags||[], dose:t.dose||null, route:t.route||null, reason:t.reason||null, batch:t.batch||null, expiry:t.expiry||null, rx:t.rx||null, treat_date:t.date||null, by_who:t.by||null, cost:(t.cost!=null)?Number(t.cost):null, meat:(t.meat!=null)?parseInt(t.meat,10):null, milk:(t.milk!=null)?parseInt(t.milk,10):null }; if(CAN_TREAT_FIX) _fixCols(row,t); if(CAN_TREAT_WD) row.wd_basis=_treatWdBasis(t); return row; }
+  function treatToDb(t,fid){ var row = { farm_id:fid, local_id:String(t.id), herd_local_id:(t.herd!=null)?String(t.herd):null, kind:t.kind||null, product:t.product||null, reg:t.reg||null, act:t.act||null, abx:(t.abx!=null)?!!t.abx:null, target:t.target||null, head:(t.head!=null)?parseInt(t.head,10):null, tags:t.tags||[], dose:t.dose||null, route:t.route||null, reason:t.reason||null, batch:t.batch||null, expiry:t.expiry||null, rx:t.rx||null, treat_date:t.date||null, by_who:t.by||null, cost:(t.cost!=null)?Number(t.cost):null, meat:(t.meat!=null)?parseInt(t.meat,10):null, milk:(t.milk!=null)?parseInt(t.milk,10):null }; if(CAN_TREAT_FIX) _fixCols(row,t); if(CAN_TREAT_WD) row.wd_basis=_treatWdBasis(t); if(CAN_TREAT_DET) row.details=_treatDetails(t); return row; }
   /* -478: how the withdrawal was worked out (the cascade kind and the label's own figures). Sent as null on a
      record that is not a cascade use, so taking the tick off on an edit clears it on the server too. */
   function _treatWdBasis(t){ if(!t) return null; var tm=/^\d{2}:\d{2}$/.test(t.time||'')?t.time:null; if(!t.cascade && !tm) return null;
     var o={}; if(t.cascade){ o.cascade=String(t.cascade); o.spcMeat=(t.spcMeat!=null)?(parseInt(t.spcMeat,10)||0):null; o.spcMilk=(t.spcMilk!=null)?(parseInt(t.spcMilk,10)||0):null; }
     if(tm) o.time=tm;   /* -478 (Q1): the time given; the withdrawal runs from it */
     return o; }
+  /* Medicine B1: the treatment fields that have no column of their own. Null when none is set. */
+  var _TREAT_DET_KEYS=['doseEach','doseUnit','site','lastDate','lastTime','marked','reasonKind','enteredOn','error','btvReported','dest',
+    'milkH','milkUnit','milkLabel','spcMilkH','timeUnknown','vet','quarters','dry','ticks',
+    'pid','spc','wdSrc','lblMeat','lblMilk','lblUnit','lblRev','abxCat','hpWhy','lblQ'];   /* medicine B2: milk in hours, time not known, cascade vet, quarters, dry cow tube, parlour ticks (no new SQL); B3: the UK list link, the label's figures as used, the antibiotic category and a category B reason */
+  function _treatDetails(t){ if(!t) return null; var o={}, n=0;
+    _TREAT_DET_KEYS.forEach(function(k){ var v=t[k]; if(v!=null && v!=='' && !(typeof v==='object' && !Object.keys(v).length)){ o[k]=v; n++; } });
+    return n?o:null; }
+  function _treatDetRead(t, d){ if(!d || typeof d!=='object') return t; _TREAT_DET_KEYS.forEach(function(k){ if(d[k]!=null && d[k]!=='') t[k]=d[k]; }); return t; }
   function treatFromDb(r){ var t={ id:r.local_id, herd:_numIf(r.herd_local_id), kind:r.kind||'', product:r.product||'', reg:r.reg||'', act:r.act||'', target:r.target||'', head:Number(r.head)||0, tags:r.tags||[], dose:r.dose||'', route:r.route||'', reason:r.reason||'', batch:r.batch||'', expiry:r.expiry||'', date:r.treat_date||'', by:r.by_who||'', cost:Number(r.cost)||0, meat:Number(r.meat)||0, milk:Number(r.milk)||0 }; if(r.abx) t.abx=true; if(r.rx) t.rx=r.rx;
     var wb=r.wd_basis; if(wb && typeof wb==='object' && wb.cascade){ t.cascade=String(wb.cascade); if(wb.spcMeat!=null) t.spcMeat=Number(wb.spcMeat)||0; if(wb.spcMilk!=null) t.spcMilk=Number(wb.spcMilk)||0; } if(wb && typeof wb==='object' && /^\d{2}:\d{2}$/.test(wb.time||'')) t.time=wb.time;   /* -478 */
+    _treatDetRead(t, r.details);   /* medicine B1 */
     return _fixRead(t, r); }
+  /* Medicine B1: medicines bought (VMR reg. 17 and 19(1)) and disposed of (reg. 19(3)). Append only: the app never deletes a
+     row inside 5 years (reg. 20); a wrong one carries error {at, by, why}. */
+  function medBuyToDb(b,fid){ return { farm_id:fid, local_id:String(b.id), product:b.product||null, reg:b.reg||null, act:b.act||null,
+      batch:b.batch||null, expiry:b.expiry||null, qty:(b.qty!=null&&b.qty!=='')?Number(b.qty):null, unit:b.unit||null, bought_on:b.date||null,
+      supplier:b.supplier||null, supplier_addr:b.supplierAddr||null, invoice_no:b.invoice||null, proof_path:b.proof||null,
+      cost:(b.cost!=null&&b.cost!=='')?Number(b.cost):null, entered_on:b.enteredOn||null, used_up:b.usedUp||null, error:b.error||null,
+      changes:Array.isArray(b.changes)?b.changes:[] }; }
+  function medBuyFromDb(r){ var b={ id:r.local_id, product:r.product||'', reg:r.reg||'', act:r.act||'', batch:r.batch||'', expiry:r.expiry||'',
+      qty:(r.qty!=null)?Number(r.qty):'', unit:r.unit||'', date:r.bought_on||'', supplier:r.supplier||'', supplierAddr:r.supplier_addr||'',
+      invoice:r.invoice_no||'', proof:r.proof_path||'', cost:(r.cost!=null)?Number(r.cost):'', enteredOn:r.entered_on||'' };
+    if(r.used_up) b.usedUp=r.used_up; if(r.error) b.error=r.error; if(Array.isArray(r.changes)&&r.changes.length) b.changes=r.changes; return b; }
+  function medDispToDb(d,fid){ return { farm_id:fid, local_id:String(d.id), buy_local_id:(d.buy!=null&&d.buy!=='')?String(d.buy):null,
+      product:d.product||null, batch:d.batch||null, qty_text:d.qty||null, disposed_on:d.date||null, how:d.how||null, where_to:d.where||null,
+      note_path:d.note||null, entered_on:d.enteredOn||null, error:d.error||null, changes:Array.isArray(d.changes)?d.changes:[] }; }
+  function medDispFromDb(r){ var d={ id:r.local_id, buy:r.buy_local_id||'', product:r.product||'', batch:r.batch||'', qty:r.qty_text||'',
+      date:r.disposed_on||'', how:r.how||'', where:r.where_to||'', note:r.note_path||'', enteredOn:r.entered_on||'' };
+    if(r.error) d.error=r.error; if(Array.isArray(r.changes)&&r.changes.length) d.changes=r.changes; return d; }
   function animalToDb(a,fid){ return Object.assign({ farm_id:fid, local_id:String(a.id), herd_local_id:(a.herd!=null)?String(a.herd):null, tag:a.tag||null, name:a.name||null, sex:a.sex||null, breed:a.breed||null, cls:a.cls||null, dob:a.dob||null, dam:a.dam||null, sire:a.sire||null, repro:(a.repro&&a.repro.length)?a.repro:null, status:a.status||null, due_approx:a.dueApprox||null, parity:a.parity||null, weight:(a.weight!=null?a.weight:null) }, CAN_ANIMAL_REG ? {
       /* The passport the desktop always kept and never saved (found 13 Oct 2026: a second computer,
          or the phone, read every calf as unregistered), and the two dates the phone ticks: registered
@@ -2438,6 +2469,13 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     var breedings=[];
     try{ var bd=await selectAll(() => client().from('livestock_breedings').select('*').eq('farm_id',farmId).order('created_at')); if(!bd.error){ _srvNote('livestock_breedings', bd.data); breedings=(bd.data||[]).map(breedingFromDb); } }
     catch(e){ /* table not migrated yet — ignore */ }
+    /* Medicine B1: null (not []) when the tables are not there, so the device keeps its own copy. */
+    var medBuys=null, medDisposals=null;
+    if(CAN_MED_B1){ try{
+      var mb=await selectAll(() => client().from('livestock_med_buys').select('*').eq('farm_id',farmId).order('created_at',{ascending:false}));
+      var md=await selectAll(() => client().from('livestock_med_disposals').select('*').eq('farm_id',farmId).order('created_at',{ascending:false}));
+      if(!mb.error && !md.error){ medBuys=(mb.data||[]).map(medBuyFromDb); medDisposals=(md.data||[]).map(medDispFromDb); }
+    }catch(e){ console.warn('medicine cabinet load', e); } }
     /* The table is livestock_fields, matching the app property `fields`. Renaming the
        column would need a migration for no benefit, so the mapping happens here. */
     return { fields:(cp.data||[]).map(campFromDb), herds:herds, benchmarks:benchmarks,
@@ -2447,7 +2485,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
              treatments:(tr.data||[]).filter(function(r){ return !r.removed_at; }).map(treatFromDb),
              removedTreatments:(tr.data||[]).filter(function(r){ return !!r.removed_at; }).map(treatFromDb),
              animals:animals, health:(he.data||[]).map(healthFromDb), breedings:breedings,
-             stockRecon:_lsRecon, animalsOff:animalsOff };
+             stockRecon:_lsRecon, animalsOff:animalsOff, medBuys:medBuys, medDisposals:medDisposals };
   };
 
   /* ---- FUEL ISSUES (diesel rebate logbook) ---------------------------------
@@ -2727,10 +2765,11 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   var _lsSnap=null;
   const livestock = {
     canFixTreat(){ return CAN_TREAT_FIX; },
+    canMedB1(){ return CAN_MED_B1 && CAN_TREAT_DET; },
     async saveAll(stls){
       if(!stls) return;
       const fid=farm.active(); if(!fid) return;
-      const snap=JSON.stringify({c:stls.fields,h:stls.herd,b:stls.benchmarks,m:stls.moves,t:stls.treatments,rt:stls.removedTreatments,a:stls.animals,br:stls.breedings});
+      const snap=JSON.stringify({c:stls.fields,h:stls.herd,b:stls.benchmarks,m:stls.moves,t:stls.treatments,rt:stls.removedTreatments,a:stls.animals,br:stls.breedings,mb:stls.medBuys,md:stls.medDisposals});
       if(snap===_lsSnap) return;
       const camps=(stls.fields||[]), herds=(stls.herd||[]), bench=(stls.benchmarks||{});
       const moves=(stls.moves||[]), treats=(stls.treatments||[]), animals=(stls.animals||[]);
@@ -2800,6 +2839,12 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       var breedings=(stls.breedings||[]), _breedErr=null;
       if(breedings.length){ try{ const e=(await client().from('livestock_breedings').upsert(breedings.map(function(b){return breedingToDb(b,fid);}),{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
         catch(be){ _breedErr=be; console.warn('Breeding records not saved online yet — run livestock_breeding_schema.sql in Supabase. ('+(be&&be.message||be)+')'); } }
+      /* Medicine B1: the cabinet. Upsert only, never a delete (5 years, VMR reg. 20). */
+      if(CAN_MED_B1){
+        var _mb=(stls.medBuys||[]).filter(function(b){ return b && b.id!=null; }), _md=(stls.medDisposals||[]).filter(function(d){ return d && d.id!=null; });
+        if(_mb.length){ const e=(await client().from('livestock_med_buys').upsert(_mb.map(function(b){return medBuyToDb(b,fid);}),{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
+        if(_md.length){ const e=(await client().from('livestock_med_disposals').upsert(_md.map(function(d){return medDispToDb(d,fid);}),{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
+      }
       /* Not marked saved: the rest went, the breeding records are sent again next time. */
       if(_breedErr) throw _breedErr;
       _lsSnap=snap;
@@ -3740,6 +3785,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
        queries relationally: prefs, no SQL (orchard_blocks and orchard_sprays have no column for them). */
     if(prefs.bloom && typeof prefs.bloom==='object') p.bloomRecs = prefs.bloom;
     if(prefs.sprayKind && typeof prefs.sprayKind==='object') p.orSprayKind = prefs.sprayKind;
+    /* medicine B2.2: how the farm milks ({mode:'1x'|'2x'|'3x'|'robot', times:['05:00','16:00'], at}). Farm-level, never queried: prefs, no SQL. */
+    if(prefs.milking && typeof prefs.milking==='object' && /^(1x|2x|3x|robot)$/.test(String(prefs.milking.mode||''))) p.milking = prefs.milking;
     return p;
   }
   function _profPrefsNext(prev, st){
@@ -3772,6 +3819,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(st && (st.ctAssoc!=null || st.ctMonths!=null)){ next.ct = { assoc: +st.ctAssoc||0, months: +st.ctMonths||12 }; has=true; }   /* -474 (TAX-006) */
     if(st && st.bloomRecs && typeof st.bloomRecs==='object'){ next.bloom = st.bloomRecs; has=true; }   /* -477 (F4 a) */
     if(st && st.orSprayKind && typeof st.orSprayKind==='object'){ next.sprayKind = st.orSprayKind; has=true; }   /* -477 (F4 a) */
+    if(st && st.milking && typeof st.milking==='object' && /^(1x|2x|3x|robot)$/.test(String(st.milking.mode||''))){ next.milking = { mode: st.milking.mode, times: (Array.isArray(st.milking.times)?st.milking.times:[]).filter(function(x){ return /^\d{2}:\d{2}$/.test(String(x)); }).slice(0,3), at: st.milking.at||null }; has=true; }   /* medicine B2.2 */
     return has ? next : null;
   }
 
@@ -5244,7 +5292,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
                 storage: storage,
                 importBatch: importBatch,
                 _map: { catToId, catToCode, appToDb, dbToApp },
-                _t478: { treatToDb: treatToDb, treatFromDb: treatFromDb, wd: function(v){ if(v!=null) CAN_TREAT_WD=!!v; return CAN_TREAT_WD; } },   /* -478: harness access to the treatment row and its wd_basis probe */
+                _t478: { treatToDb: treatToDb, treatFromDb: treatFromDb, wd: function(v){ if(v!=null) CAN_TREAT_WD=!!v; return CAN_TREAT_WD; }, det: function(v){ if(v!=null) CAN_TREAT_DET=!!v; return CAN_TREAT_DET; }, medBuyToDb: medBuyToDb, medBuyFromDb: medBuyFromDb, medDispToDb: medDispToDb, medDispFromDb: medDispFromDb },   /* -478: harness access to the treatment row and its wd_basis probe */
                 _prefs: { apply: _profPrefsApply, next: _profPrefsNext },   /* -388: harness access to the prefs whitelist */
                 /* -394: harness access to the follow-up columns' whitelists, probes and one-time moves. */
                 _f394: { capCols: CAP_COLS,

@@ -1,0 +1,88 @@
+# Copy to the deploy repo as .github/workflows/medlist.yml (AgriinsightsTESTUK).
+#
+# UK medicine list, rebuilt by itself (B3-7, owner choice 19 Dec 2026):
+#   - every night at 21:00 UTC: is there a new VMD file, or a new person check? If yes,
+#     read only the new labels and publish. The VMD rebuilds its file at about 19:05.
+#   - on the 1st and the 15th of each month (about every 2 weeks): a full sweep that
+#     re-downloads and re-reads every label, to catch a label replaced in place.
+# If more than 5% of products change their figures, or the file cannot be read, the job
+# fails and publishes nothing; GitHub emails the repository owner about a failed run.
+# Commits made with the job's own token do not start the Pages workflow, so this job
+# deploys the site itself after a publish.
+
+name: Medicine list
+
+on:
+  schedule:
+    - cron: '0 21 * * *'
+    - cron: '30 21 1,15 * *'
+  workflow_dispatch:
+    inputs:
+      sweep:
+        description: 'Re-read every label'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: medlist
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pymupdf==1.26.5 pypdf==6.19.0
+      - uses: actions/cache@v4
+        with:
+          path: .medcache
+          key: medcache-${{ github.run_id }}
+          restore-keys: medcache-
+      - name: Build the list
+        env:
+          MED_SUPABASE_URL: https://rjhwwikxikhivxhdyfwj.supabase.co
+          MED_SUPABASE_ANON: sb_publishable_am9yz3INlCOdEFAdGnYg_A_qvczlNUt
+        run: |
+          SWEEP=""
+          if [ "${{ github.event.schedule }}" = "30 21 1,15 * *" ] || [ "${{ inputs.sweep }}" = "true" ]; then SWEEP="--sweep"; fi
+          python3 tools/medlist/medlist.py --out data --cache .medcache $SWEEP
+      - id: commit
+        name: Commit the new list
+        run: |
+          git config user.name "medicine-list-bot"
+          git config user.email "medicine-list-bot@users.noreply.github.com"
+          git add data/uk-med-*.json
+          if git diff --cached --quiet; then echo "changed=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git commit -m "Medicine list: $(python3 -c "import json;s=json.load(open('data/uk-med-state.json'));print('%s by machine, %s checked, %s waiting (VMD file %s)'%(s.get('auto'),s.get('checked'),s.get('waiting'),s.get('fileCreated')))")"
+          git push
+          echo "changed=yes" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'yes'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./
+          destination: ./_site
+      - uses: actions/upload-pages-artifact@v3
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Label checker</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+/* Medicine book B3.7: the label checker, for our own team (not linked from the farm app).
+   Labels the machine could not read alone wait here, antibiotics first. One tap saves a person's reading;
+   the scheduled job publishes it to farms that night. Owner choice 19 Dec 2026 (B3-7). */
+:root{--bg:#F6F7F5;--card:#fff;--t1:#1B2420;--t2:#3E4A44;--t3:#6B766F;--br:#DCE1DC;--br2:#EDF0EC;--gd:#1E4D36;--gb:#EEF7F1;--rd:#B23A2F;--am:#92400E}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t1);font:14px/1.5 'Plus Jakarta Sans',system-ui,sans-serif}
+header{padding:14px 20px;background:var(--card);border-bottom:1px solid var(--br);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0}
+.counts{font-size:12.5px;color:var(--t3)}
+.who{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:13px}
+.who input{width:170px}
+main{display:grid;grid-template-columns:330px 1fr;min-height:calc(100vh - 60px)}
+aside{border-right:1px solid var(--br);background:var(--card);overflow:auto;max-height:calc(100vh - 60px)}
+.filt{display:flex;gap:6px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--br2)}
+.chip{border:1px solid var(--br);border-radius:8px;padding:4px 9px;font-size:12px;font-weight:700;background:#fff;cursor:pointer;color:var(--t2)}
+.chip.on{background:var(--gd);border-color:var(--gd);color:#fff}
+.item{padding:10px 14px;border-bottom:1px solid var(--br2);cursor:pointer}
+.item:hover,.item.on{background:var(--gb)}
+.item b{display:block;font-size:13px}
+.item small{color:var(--t3);font-size:12px}
+section{padding:18px 22px;overflow:auto;max-height:calc(100vh - 60px)}
+.card{background:var(--card);border:1px solid var(--br);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.top{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.top h2{font-size:16px;margin:0 0 4px}
+.top a{margin-left:auto;color:var(--gd);font-weight:700;text-decoration:none;white-space:nowrap}
+.meta{font-size:12.5px;color:var(--t3)}
+.why{font-size:12.5px;color:var(--am);margin-top:6px}
+pre{white-space:pre-wrap;font:13.5px/1.6 'Plus Jakarta Sans',system-ui,sans-serif;margin:0;background:var(--gb);border-radius:10px;padding:12px 14px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--t3);padding:6px 4px;border-bottom:1px solid var(--br)}
+td{padding:4px;border-bottom:1px solid var(--br2);vertical-align:top}
+input,select{font:inherit;font-size:13px;border:1px solid var(--br);border-radius:7px;padding:6px 7px;width:100%;background:#fff;color:var(--t1)}
+td.n input{width:70px}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+button{font:inherit;font-weight:700;font-size:13px;border-radius:9px;padding:9px 16px;cursor:pointer;border:1px solid var(--br);background:#fff;color:var(--t2)}
+button.pri{background:var(--gd);border-color:var(--gd);color:#fff}
+button.link{border:none;background:none;color:var(--gd);padding:4px}
+.msg{font-size:13px;color:var(--t3)}
+.msg.err{color:var(--rd)}
+.help{font-size:12.5px;color:var(--t3);margin-top:8px;line-height:1.6}
+@media (max-width:800px){main{grid-template-columns:1fr}aside{max-height:40vh}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Label checker</h1>
+  <span class="counts" id="counts">Loading the queue…</span>
+  <div class="who"><span id="signed">Checking sign in…</span><input id="me" placeholder="Your name, as it goes on the record"></div>
+</header>
+<main>
+  <aside><div class="filt" id="filt"></div><div id="list"></div></aside>
+  <section id="pane"><div class="msg">Pick a label on the left.</div></section>
+</main>
+<script src="vendor/supabase.js"></script>
+<script>
+var SB_URL='https://rjhwwikxikhivxhdyfwj.supabase.co', SB_KEY='sb_publishable_am9yz3INlCOdEFAdGnYg_A_qvczlNUt';
+var sb=(window.supabase&&window.supabase.createClient)?window.supabase.createClient(SB_URL,SB_KEY):null;
+var Q=null, CUR=null, GRP='', USER=null, T0=0, IDLE=0, SECS=0;
+var ROUTES=[['','any'],['IM','Into the muscle (IM)'],['SC','Under the skin (SC)'],['IV','Into a vein (IV)'],['Pour on','Pour on or spot on'],['Oral','By mouth'],['Bolus','Bolus'],['Intramammary','Into the udder'],['In feed','In feed'],['In water','In water'],['Topical','On the skin']];
+var KINDS=[['num','A figure'],['zero','Zero'],['notauth','Not for milk'],['calv','Milk counted from calving'],['ban','Do not use before calving']];
+var CONDS=[['','none'],['route','Given how'],['dose','Which dose'],['course','Course length (e.g. 3-5)'],['ind','What for'],['dry','Given in the dry period (yes or no)'],['drylen','Dry period longer than the label says (yes or no)']];
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function $(id){ return document.getElementById(id); }
+try{ $('me').value=localStorage.getItem('medCheckerName')||''; }catch(e){}
+$('me').addEventListener('input',function(){ try{ localStorage.setItem('medCheckerName',this.value); }catch(e){} });
+['mousemove','keydown','click'].forEach(function(ev){ document.addEventListener(ev,function(){ IDLE=0; }); });
+setInterval(function(){ if(!CUR) return; IDLE++; if(IDLE<=120) SECS++; },1000);   /* the timer pauses after 2 minutes idle (B3.7 effort measure) */
+if(sb){ sb.auth.getSession().then(function(r){ USER=r&&r.data&&r.data.session&&r.data.session.user; $('signed').textContent=USER?'Signed in':'Not signed in: open the app in this browser and sign in first'; }); }
+else $('signed').textContent='Could not load the sign in library';
+fetch('data/uk-med-queue.json',{cache:'no-cache'}).then(function(r){ return r.json(); }).then(function(q){ Q=q; draw(); }).catch(function(){ $('counts').textContent='Could not load data/uk-med-queue.json'; });
+function draw(){
+  var c=Q.counts||{};
+  $('counts').textContent=Object.keys(c).map(function(k){ return k+' '+c[k]; }).join(' · ')+'   |   live: '+Q.auto+' read by machine, '+Q.checked+' checked by a person';
+  var sec=Q.second||[];
+  $('filt').innerHTML=['', 'Antibiotics','Wormers','Flukicides','Vaccines','Dips and pour ons','Others'].map(function(g){ return '<span class="chip'+(GRP===g?' on':'')+'" onclick="GRP=\''+g+'\';draw()">'+(g||'All')+'</span>'; }).join('')+
+    (sec.length?'<span class="chip'+(GRP==='2nd'?' on':'')+'" onclick="GRP=\'2nd\';draw()">Second check ('+sec.length+')</span>':'');
+  if(GRP==='2nd'){ $('list').innerHTML=sec.map(function(x,i){ return '<div class="item'+(CUR===x?' on':'')+'" onclick="pick2('+i+')"><b>'+esc(x.n)+'</b><small>checked by '+esc(x.by)+' on '+esc(x.at)+'</small></div>'; }).join(''); return; }
+  var items=Q.items.filter(function(x){ return !GRP||x.grp===GRP; });
+  $('list').innerHTML=items.slice(0,400).map(function(x){ var i=Q.items.indexOf(x); return '<div class="item'+(CUR===x?' on':'')+'" onclick="pick('+i+')"><b>'+esc(x.n)+'</b><small>'+esc(x.grp+(x.ab?' · category '+x.ab:'')+(x.asked?' · asked by '+x.asked+' farm'+(x.asked===1?'':'s'):'')+' · '+(x.s||[]).join(', '))+'</small></div>'; }).join('')+(items.length>400?'<div class="item"><small>'+(items.length-400)+' more</small></div>':'');
+}
+function pick(i){ CUR=Q.items[i]; SECS=0; IDLE=0; draw(); pane(); }
+/* D2: the second person sees the first reading and the label, then agrees or sends it to a vet */
+function pick2(i){ CUR=Q.second[i]; SECS=0; IDLE=0; draw();
+  var x=CUR, row=function(r){ return '<tr><td>'+esc(r.sp)+'</td><td>'+esc(r.pr)+'</td><td>'+esc(r.k)+'</td><td>'+esc(r.v==null?'':r.v)+' '+esc(r.u||'')+(r.f!=null?', at least '+esc(r.f)+' days':'')+'</td><td>'+esc(r.c?JSON.stringify(r.c):'')+'</td><td>'+esc(r.w)+'</td></tr>'; };
+  $('pane').innerHTML='<div class="card"><div class="top"><div><h2>'+esc(x.n)+'</h2><div class="meta">Vm '+esc(x.vm)+' · '+esc(x.rev||'')+' · first check by '+esc(x.by)+' on '+esc(x.at)+'</div></div><a href="'+esc(x.link)+'" target="_blank" rel="noopener">Open the PDF</a></div></div>'+
+    '<div class="card"><pre>'+esc(x.text||'')+'</pre></div><div class="card"><table><thead><tr><th>Species</th><th>Produce</th><th>Kind</th><th>Figure</th><th>Depends on</th><th>Label words</th></tr></thead><tbody>'+(x.rules||[]).map(row).join('')+'</tbody></table>'+
+    '<div class="btns"><button class="pri" onclick="second(true)">I agree</button><button onclick="second(false)">I do not agree: a vet decides</button><span class="msg" id="smsg"></span></div></div>'; }
+function second(agree){
+  var m=$('smsg'), name=String($('me').value||'').trim(); if(!name){ m.className='msg err'; m.textContent='Type your name at the top first.'; return; }
+  if(name.toLowerCase()===String(CUR.by||'').toLowerCase()){ m.className='msg err'; m.textContent='The second check must be a different person.'; return; }
+  if(!sb||!USER){ m.className='msg err'; m.textContent='Sign in to the app in this browser first.'; return; }
+  var row=agree?{spc_doc:CUR.d, pdf_sha:CUR.sha||null, vmd_no:CUR.i, state:'checked', rules:CUR.rules, by_name:CUR.by, by_user:USER.id, second_by:name, second_at:new Date().toISOString(), secs:SECS}
+               :{spc_doc:CUR.d, pdf_sha:CUR.sha||null, vmd_no:CUR.i, state:'needs_vet', rules:[], by_name:name, by_user:USER.id, secs:SECS};
+  sb.from('med_checks').insert(row).then(function(r){ if(r.error){ m.className='msg err'; m.textContent='Not saved: '+(r.error.message||'error'); return; } m.className='msg'; m.textContent=agree?'Saved. Both checks recorded.':'Sent back for a vet. Farms keep the first reading until then.'; }); }
+function ruleRow(r,i){
+  var sel=function(cls,opts,v){ return '<select class="'+cls+'">'+opts.map(function(o){ return '<option value="'+esc(o[0])+'"'+(String(v||'')===o[0]?' selected':'')+'>'+esc(o[1])+'</option>'; }).join('')+'</select>'; };
+  var ck=r.c?Object.keys(r.c)[0]:'', cv=ck?r.c[ck]:'';
+  return '<tr data-i="'+i+'"><td>'+sel('sp',[['cattle','Cattle'],['sheep','Sheep'],['goats','Goats']],r.sp)+'</td><td>'+sel('pr',[['meat','Meat'],['milk','Milk'],['use','Use']],r.pr)+'</td><td>'+sel('k',KINDS,r.k)+'</td>'+
+    '<td class="n"><input class="v" value="'+esc(r.v==null?'':r.v)+'"></td><td>'+sel('u',[['d','days'],['h','hours']],r.u||'d')+'</td><td class="n"><input class="f" title="At least this many days from treatment (milk from calving)" value="'+esc(r.f==null?'':r.f)+'"></td>'+
+    '<td>'+sel('ck',CONDS,ck)+'</td><td>'+(ck==='route'?sel('cv',ROUTES,cv):'<input class="cv" value="'+esc(cv)+'">')+'</td><td><input class="w" value="'+esc(r.w||'')+'"></td><td><button class="link" onclick="delRow('+i+')">Remove</button></td></tr>';
+}
+function rules(){ return CUR._rules||(CUR._rules=JSON.parse(JSON.stringify(CUR.draft||[]))); }
+function pane(){
+  var x=CUR; if(!x) return;
+  var rs=rules();
+  $('pane').innerHTML='<div class="card"><div class="top"><div><h2>'+esc(x.n)+'</h2><div class="meta">Vm '+esc(x.vm)+' · '+esc((x.s||[]).join(', '))+' · section '+esc(x.sec||'not found')+' · '+esc(x.rev||'no revision date')+(x.an?' · AN '+esc(x.an):'')+(x.ab?' · antibiotic category '+esc(x.ab):'')+'</div>'+
+      ((x.why||[]).length?'<div class="why">Why it waits: '+esc(x.why.join('; '))+'</div>':'')+'</div><a href="'+esc(x.link)+'" target="_blank" rel="noopener">Open the PDF</a></div></div>'+
+    '<div class="card"><pre>'+esc(x.text||'The machine could not find the withdrawal section. Read it in the PDF.')+'</pre></div>'+
+    '<div class="card"><table><thead><tr><th>Species</th><th>Produce</th><th>Kind</th><th>Value</th><th>Unit</th><th>At least days</th><th>Depends on</th><th>Answer</th><th>Label words (short)</th><th></th></tr></thead><tbody id="rows">'+rs.map(ruleRow).join('')+'</tbody></table>'+
+    '<div class="btns"><button onclick="addRow()">Add a line</button></div>'+
+    '<div class="help">One line per figure. A figure that depends on something (route, dose, course length, what for, dry period) gets one line per answer. "Not sure" on the farm uses the longest. Milk counted from calving: the value is the time after calving, "At least days" is the floor from treatment. A ban before calving: produce Use, kind Do not use before calving, value in days.</div>'+
+    '<div class="btns"><button class="pri" onclick="save(\'checked\')">Rules are right</button><button onclick="save(\'needs_vet\')">Needs a vet</button><span class="msg" id="smsg"></span></div></div>';
+}
+function readRows(){
+  return Array.prototype.map.call(document.querySelectorAll('#rows tr'),function(tr){
+    var g=function(c){ var e=tr.querySelector('.'+c); return e?String(e.value).trim():''; };
+    var r={sp:g('sp'),pr:g('pr'),k:g('k'),u:g('u'),w:g('w')};
+    var v=g('v'); r.v=(r.k==='notauth')?null:(r.k==='zero'?0:(v===''?null:Number(v)));
+    if(r.k==='notauth') r.u=null;
+    var f=g('f'); if(f!=='') r.f=Number(f);
+    var ck=g('ck'), cv=g('cv'); if(ck && cv) { r.c={}; r.c[ck]=cv; }
+    return r;
+  });
+}
+function addRow(){ CUR._rules=readRows(); CUR._rules.push({sp:(CUR.s||['cattle'])[0],pr:'meat',k:'num',v:null,u:'d',w:''}); pane(); }
+function delRow(i){ CUR._rules=readRows(); CUR._rules.splice(i,1); pane(); }
+function check(rs){
+  if(!rs.length) return 'Add at least one line.';
+  for(var i=0;i<rs.length;i++){ var r=rs[i];
+    if((r.k==='num'||r.k==='calv'||r.k==='ban') && !(r.v>=0)) return 'Line '+(i+1)+': type the figure.';
+    if(!r.w) return 'Line '+(i+1)+': copy the label’s words.';
+    if(r.k==='num' && r.pr==='meat' && r.u==='d' && r.v>700) return 'Line '+(i+1)+': '+r.v+' days of meat looks wrong.'; }
+  var need={}; (CUR.s||[]).forEach(function(sp){ need[sp+':meat']=1; });
+  rs.forEach(function(r){ delete need[r.sp+':'+r.pr]; });
+  var miss=Object.keys(need); if(miss.length) return 'No meat line for '+miss.map(function(m){ return m.split(':')[0]; }).join(', ')+'.';
+  return '';
+}
+function save(state){
+  var m=$('smsg'), name=String($('me').value||'').trim(), rs=readRows();
+  if(!name){ m.className='msg err'; m.textContent='Type your name at the top first.'; return; }
+  if(state==='checked'){ var e=check(rs); if(e){ m.className='msg err'; m.textContent=e; return; } }
+  if(!sb||!USER){ m.className='msg err'; m.textContent='Sign in to the app in this browser first.'; return; }
+  m.className='msg'; m.textContent='Saving…';
+  sb.from('med_checks').insert({spc_doc:CUR.d, pdf_sha:CUR.sha||null, vmd_no:CUR.i, state:state, rules:state==='checked'?rs:[], by_name:name, by_user:USER.id, secs:SECS}).then(function(r){
+    if(r.error){ m.className='msg err'; m.textContent='Not saved: '+(r.error.message||'error')+(/does not exist|schema cache/.test(r.error.message||'')?' (run tools/uk-med-b3.sql first)':/row-level security/.test(r.error.message||'')?' (your account is not on the checker list)':''); return; }
+    m.textContent=state==='checked'?'Saved. Farms get it after tonight’s run.':'Marked for a vet.';
+  });
+}
+</script>
+</body>
+</html>
