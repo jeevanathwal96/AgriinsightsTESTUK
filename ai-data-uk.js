@@ -411,6 +411,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   let CAN_TREAT_FIX     = false;   // livestock_treatments: the same four
   let CAN_TREAT_WD      = false;
   let CAN_TREAT_DET     = false;   /* medicine B1: livestock_treatments.details (tools/uk-med-b1.sql) */
+  let CAN_MED_BUY_PID   = false;   /* -479a: livestock_med_buys.pid (tools/uk-479a-med-buy-pid.sql) */
   let CAN_MED_B1        = false;   /* medicine B1: livestock_med_buys + livestock_med_disposals (same script) */   /* -478: livestock_treatments.wd_basis (tools/uk-478-treat-wd-basis.sql) */
   /* The rest of the record (uk-spray-ni-record.sql, signed off 23 Sep 2026): growth stage,
      how it was applied, the buffer decision and the EAMU on each spray; the field number
@@ -532,7 +533,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     ['category_rules','match_text'], ['category_rules','hits'],
     ['orchard_sprays','att'], ['crop_inputs','act'], ['orchard_sprays','act'],
     ['orchard_sprays','removed_at'], ['crop_inputs','removed_at'],
-    ['orchard_harvest','removed_at'], ['livestock_treatments','removed_at'], ['livestock_treatments','wd_basis'], ['livestock_treatments','details'], ['livestock_med_buys','local_id'], ['livestock_med_disposals','local_id'],
+    ['orchard_harvest','removed_at'], ['livestock_treatments','removed_at'], ['livestock_treatments','wd_basis'], ['livestock_treatments','details'], ['livestock_med_buys','local_id'], ['livestock_med_disposals','local_id'], ['livestock_med_buys','pid'],
     ['crop_inputs','bbch'], ['orchard_sprays','bbch'], ['crop_lands','field_ref'], ['orchard_blocks','field_ref'],
     ['crop_inputs','situation'], ['orchard_sprays','situation'],
     ['workers','tax_code'], ['pay_runs','lines'], ['workers','p45_pay'], ['worker_settings','contract_extra'],
@@ -618,6 +619,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     CAN_TREAT_DET      = keep(CAN_TREAT_DET,     'livestock_treatments','details');
     /* Both tables come from one script: they are only used when both answer. */
     CAN_MED_B1         = keep(CAN_MED_B1,        'livestock_med_buys','local_id') && keep(CAN_MED_B1, 'livestock_med_disposals','local_id');
+    CAN_MED_BUY_PID    = keep(CAN_MED_BUY_PID,   'livestock_med_buys','pid');
     CAN_INPUT_NI      = keep(CAN_INPUT_NI,      'crop_inputs','bbch');
     CAN_ORCH_NI       = keep(CAN_ORCH_NI,       'orchard_sprays','bbch');
     CAN_LAND_NI       = keep(CAN_LAND_NI,       'crop_lands','field_ref');
@@ -2292,9 +2294,11 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       supplier:b.supplier||null, supplier_addr:b.supplierAddr||null, invoice_no:b.invoice||null, proof_path:b.proof||null,
       cost:(b.cost!=null&&b.cost!=='')?Number(b.cost):null, entered_on:b.enteredOn||null, used_up:b.usedUp||null, error:b.error||null,
       changes:Array.isArray(b.changes)?b.changes:[] }; }
+  function medBuyToDbP(b,fid){ var r=medBuyToDb(b,fid); if(CAN_MED_BUY_PID) r.pid=b.pid||null; return r; }   /* -479a: the list product the purchase is linked to */
   function medBuyFromDb(r){ var b={ id:r.local_id, product:r.product||'', reg:r.reg||'', act:r.act||'', batch:r.batch||'', expiry:r.expiry||'',
       qty:(r.qty!=null)?Number(r.qty):'', unit:r.unit||'', date:r.bought_on||'', supplier:r.supplier||'', supplierAddr:r.supplier_addr||'',
       invoice:r.invoice_no||'', proof:r.proof_path||'', cost:(r.cost!=null)?Number(r.cost):'', enteredOn:r.entered_on||'' };
+    if(r.pid) b.pid=r.pid;   /* -479a */
     if(r.used_up) b.usedUp=r.used_up; if(r.error) b.error=r.error; if(Array.isArray(r.changes)&&r.changes.length) b.changes=r.changes; return b; }
   function medDispToDb(d,fid){ return { farm_id:fid, local_id:String(d.id), buy_local_id:(d.buy!=null&&d.buy!=='')?String(d.buy):null,
       product:d.product||null, batch:d.batch||null, qty_text:d.qty||null, disposed_on:d.date||null, how:d.how||null, where_to:d.where||null,
@@ -2842,7 +2846,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       /* Medicine B1: the cabinet. Upsert only, never a delete (5 years, VMR reg. 20). */
       if(CAN_MED_B1){
         var _mb=(stls.medBuys||[]).filter(function(b){ return b && b.id!=null; }), _md=(stls.medDisposals||[]).filter(function(d){ return d && d.id!=null; });
-        if(_mb.length){ const e=(await client().from('livestock_med_buys').upsert(_mb.map(function(b){return medBuyToDb(b,fid);}),{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
+        if(_mb.length){ const e=(await client().from('livestock_med_buys').upsert(_mb.map(function(b){return medBuyToDbP(b,fid);}),{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
         if(_md.length){ const e=(await client().from('livestock_med_disposals').upsert(_md.map(function(d){return medDispToDb(d,fid);}),{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
       }
       /* Not marked saved: the rest went, the breeding records are sent again next time. */
@@ -5292,7 +5296,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
                 storage: storage,
                 importBatch: importBatch,
                 _map: { catToId, catToCode, appToDb, dbToApp },
-                _t478: { treatToDb: treatToDb, treatFromDb: treatFromDb, wd: function(v){ if(v!=null) CAN_TREAT_WD=!!v; return CAN_TREAT_WD; }, det: function(v){ if(v!=null) CAN_TREAT_DET=!!v; return CAN_TREAT_DET; }, medBuyToDb: medBuyToDb, medBuyFromDb: medBuyFromDb, medDispToDb: medDispToDb, medDispFromDb: medDispFromDb },   /* -478: harness access to the treatment row and its wd_basis probe */
+                _t478: { treatToDb: treatToDb, treatFromDb: treatFromDb, wd: function(v){ if(v!=null) CAN_TREAT_WD=!!v; return CAN_TREAT_WD; }, det: function(v){ if(v!=null) CAN_TREAT_DET=!!v; return CAN_TREAT_DET; }, medBuyToDb: medBuyToDb, medBuyToDbP: medBuyToDbP, buyPid: function(v){ if(v!=null) CAN_MED_BUY_PID=!!v; return CAN_MED_BUY_PID; }, medBuyFromDb: medBuyFromDb, medDispToDb: medDispToDb, medDispFromDb: medDispFromDb },   /* -478: harness access to the treatment row and its wd_basis probe */
                 _prefs: { apply: _profPrefsApply, next: _profPrefsNext },   /* -388: harness access to the prefs whitelist */
                 /* -394: harness access to the follow-up columns' whitelists, probes and one-time moves. */
                 _f394: { capCols: CAP_COLS,
