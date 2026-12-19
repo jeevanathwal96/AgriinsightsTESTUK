@@ -409,6 +409,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   let CAN_ANIMAL_REG   = false;   /* animals.registered_at / passport_at / passport */   /* crop_inputs:    the same four */
   let CAN_HARV_FIX      = false;   // orchard_harvest:      the same four (-467, pick_treatment_corrections.sql)
   let CAN_TREAT_FIX     = false;   // livestock_treatments: the same four
+  let CAN_TREAT_WD      = false;   /* -478: livestock_treatments.wd_basis (tools/uk-478-treat-wd-basis.sql) */
   /* The rest of the record (uk-spray-ni-record.sql, signed off 23 Sep 2026): growth stage,
      how it was applied, the buffer decision and the EAMU on each spray; the field number
      and crop code on each field and block. One flag a table, one ALTER a table. */
@@ -529,7 +530,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     ['category_rules','match_text'], ['category_rules','hits'],
     ['orchard_sprays','att'], ['crop_inputs','act'], ['orchard_sprays','act'],
     ['orchard_sprays','removed_at'], ['crop_inputs','removed_at'],
-    ['orchard_harvest','removed_at'], ['livestock_treatments','removed_at'],
+    ['orchard_harvest','removed_at'], ['livestock_treatments','removed_at'], ['livestock_treatments','wd_basis'],
     ['crop_inputs','bbch'], ['orchard_sprays','bbch'], ['crop_lands','field_ref'], ['orchard_blocks','field_ref'],
     ['crop_inputs','situation'], ['orchard_sprays','situation'],
     ['workers','tax_code'], ['pay_runs','lines'], ['workers','p45_pay'], ['worker_settings','contract_extra'],
@@ -611,6 +612,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     CAN_ANIMAL_REG    = keep(CAN_ANIMAL_REG,    'animals','registered_at');
     CAN_HARV_FIX       = keep(CAN_HARV_FIX,      'orchard_harvest','removed_at');
     CAN_TREAT_FIX      = keep(CAN_TREAT_FIX,     'livestock_treatments','removed_at');
+    CAN_TREAT_WD       = keep(CAN_TREAT_WD,      'livestock_treatments','wd_basis');
     CAN_INPUT_NI      = keep(CAN_INPUT_NI,      'crop_inputs','bbch');
     CAN_ORCH_NI       = keep(CAN_ORCH_NI,       'orchard_sprays','bbch');
     CAN_LAND_NI       = keep(CAN_LAND_NI,       'crop_lands','field_ref');
@@ -2259,8 +2261,16 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(live.length){ const e=(await client().from(table).upsert(live,{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
     if(gone.length){ const e=(await client().from(table).upsert(gone,{onConflict:'farm_id,local_id'})).error; if(e) throw e; }
   }
-  function treatToDb(t,fid){ var row = { farm_id:fid, local_id:String(t.id), herd_local_id:(t.herd!=null)?String(t.herd):null, kind:t.kind||null, product:t.product||null, reg:t.reg||null, act:t.act||null, abx:(t.abx!=null)?!!t.abx:null, target:t.target||null, head:(t.head!=null)?parseInt(t.head,10):null, tags:t.tags||[], dose:t.dose||null, route:t.route||null, reason:t.reason||null, batch:t.batch||null, expiry:t.expiry||null, rx:t.rx||null, treat_date:t.date||null, by_who:t.by||null, cost:(t.cost!=null)?Number(t.cost):null, meat:(t.meat!=null)?parseInt(t.meat,10):null, milk:(t.milk!=null)?parseInt(t.milk,10):null }; if(CAN_TREAT_FIX) _fixCols(row,t); return row; }
-  function treatFromDb(r){ var t={ id:r.local_id, herd:_numIf(r.herd_local_id), kind:r.kind||'', product:r.product||'', reg:r.reg||'', act:r.act||'', target:r.target||'', head:Number(r.head)||0, tags:r.tags||[], dose:r.dose||'', route:r.route||'', reason:r.reason||'', batch:r.batch||'', expiry:r.expiry||'', date:r.treat_date||'', by:r.by_who||'', cost:Number(r.cost)||0, meat:Number(r.meat)||0, milk:Number(r.milk)||0 }; if(r.abx) t.abx=true; if(r.rx) t.rx=r.rx; return _fixRead(t, r); }
+  function treatToDb(t,fid){ var row = { farm_id:fid, local_id:String(t.id), herd_local_id:(t.herd!=null)?String(t.herd):null, kind:t.kind||null, product:t.product||null, reg:t.reg||null, act:t.act||null, abx:(t.abx!=null)?!!t.abx:null, target:t.target||null, head:(t.head!=null)?parseInt(t.head,10):null, tags:t.tags||[], dose:t.dose||null, route:t.route||null, reason:t.reason||null, batch:t.batch||null, expiry:t.expiry||null, rx:t.rx||null, treat_date:t.date||null, by_who:t.by||null, cost:(t.cost!=null)?Number(t.cost):null, meat:(t.meat!=null)?parseInt(t.meat,10):null, milk:(t.milk!=null)?parseInt(t.milk,10):null }; if(CAN_TREAT_FIX) _fixCols(row,t); if(CAN_TREAT_WD) row.wd_basis=_treatWdBasis(t); return row; }
+  /* -478: how the withdrawal was worked out (the cascade kind and the label's own figures). Sent as null on a
+     record that is not a cascade use, so taking the tick off on an edit clears it on the server too. */
+  function _treatWdBasis(t){ if(!t) return null; var tm=/^\d{2}:\d{2}$/.test(t.time||'')?t.time:null; if(!t.cascade && !tm) return null;
+    var o={}; if(t.cascade){ o.cascade=String(t.cascade); o.spcMeat=(t.spcMeat!=null)?(parseInt(t.spcMeat,10)||0):null; o.spcMilk=(t.spcMilk!=null)?(parseInt(t.spcMilk,10)||0):null; }
+    if(tm) o.time=tm;   /* -478 (Q1): the time given; the withdrawal runs from it */
+    return o; }
+  function treatFromDb(r){ var t={ id:r.local_id, herd:_numIf(r.herd_local_id), kind:r.kind||'', product:r.product||'', reg:r.reg||'', act:r.act||'', target:r.target||'', head:Number(r.head)||0, tags:r.tags||[], dose:r.dose||'', route:r.route||'', reason:r.reason||'', batch:r.batch||'', expiry:r.expiry||'', date:r.treat_date||'', by:r.by_who||'', cost:Number(r.cost)||0, meat:Number(r.meat)||0, milk:Number(r.milk)||0 }; if(r.abx) t.abx=true; if(r.rx) t.rx=r.rx;
+    var wb=r.wd_basis; if(wb && typeof wb==='object' && wb.cascade){ t.cascade=String(wb.cascade); if(wb.spcMeat!=null) t.spcMeat=Number(wb.spcMeat)||0; if(wb.spcMilk!=null) t.spcMilk=Number(wb.spcMilk)||0; } if(wb && typeof wb==='object' && /^\d{2}:\d{2}$/.test(wb.time||'')) t.time=wb.time;   /* -478 */
+    return _fixRead(t, r); }
   function animalToDb(a,fid){ return Object.assign({ farm_id:fid, local_id:String(a.id), herd_local_id:(a.herd!=null)?String(a.herd):null, tag:a.tag||null, name:a.name||null, sex:a.sex||null, breed:a.breed||null, cls:a.cls||null, dob:a.dob||null, dam:a.dam||null, sire:a.sire||null, repro:(a.repro&&a.repro.length)?a.repro:null, status:a.status||null, due_approx:a.dueApprox||null, parity:a.parity||null, weight:(a.weight!=null?a.weight:null) }, CAN_ANIMAL_REG ? {
       /* The passport the desktop always kept and never saved (found 13 Oct 2026: a second computer,
          or the phone, read every calf as unregistered), and the two dates the phone ticks: registered
@@ -5234,6 +5244,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
                 storage: storage,
                 importBatch: importBatch,
                 _map: { catToId, catToCode, appToDb, dbToApp },
+                _t478: { treatToDb: treatToDb, treatFromDb: treatFromDb, wd: function(v){ if(v!=null) CAN_TREAT_WD=!!v; return CAN_TREAT_WD; } },   /* -478: harness access to the treatment row and its wd_basis probe */
                 _prefs: { apply: _profPrefsApply, next: _profPrefsNext },   /* -388: harness access to the prefs whitelist */
                 /* -394: harness access to the follow-up columns' whitelists, probes and one-time moves. */
                 _f394: { capCols: CAP_COLS,
