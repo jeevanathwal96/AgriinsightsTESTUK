@@ -7,7 +7,7 @@
 
 <meta name="description" content="AgriInsights UK — making farm finances simple for UK farmers. Track costs, plan your season, stay ready for Making Tax Digital and keep your farm records straight."/>
 <meta name="theme-color" content="#1B4332"/>
-<meta name="ai-build" content="uk-2026-12-19-479a"/>
+<meta name="ai-build" content="uk-2026-12-20-480"/>
 <meta name="color-scheme" content="light"/>
 <meta property="og:title" content="AgriInsights — Making Farm Finances Simple"/>
 <meta property="og:description" content="The farm finance app built for UK farmers. Track every pound, plan your season, stay MTD-ready — all in one place."/>
@@ -31,8 +31,8 @@
 <script defer src="vendor/chart.umd.js"></script>
 
 <script src="vendor/supabase.js"></script>
-<script src="ai-data-uk.js?v=uk177"></script>
-<script src="ai-auth-uk.js?v=uk124"></script>
+<script src="ai-data-uk.js?v=uk178"></script>
+<script src="ai-auth-uk.js?v=uk125"></script>
 
 <script src="sus-engine-uk.js?v=uk20"></script>
 <script src="js/app-0-19a4352870.js"></script>
@@ -5032,6 +5032,15 @@ select.tx-fctl{padding-right:30px}
 .ls-trseg button{flex:1;border:none;background:#fff;padding:9px;font-family:inherit;font-size:13px;font-weight:700;color:var(--t2);cursor:pointer;border-right:1px solid var(--br)}
 .ls-trseg button:last-child{border-right:none}
 .ls-trseg button.on{background:var(--gd);color:#fff}
+
+#med-d-how{display:grid;grid-template-columns:1fr 1fr}#med-d-how button{min-height:44px;border-bottom:1px solid var(--br)}#med-d-how button:nth-child(2n){border-right:none}#med-d-how button:nth-last-child(-n+2){border-bottom:none}
+.ls-tr-fld label.b4-tick{text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:600;color:var(--t2);margin-bottom:0}
+
+label.b4-tick,.ls-tr-fld label.b4-tick{display:flex;align-items:flex-start;gap:8px;min-height:44px;box-sizing:border-box;padding:12px 0;margin-top:0;cursor:pointer;line-height:1.5;text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:600;color:var(--t2)}
+label.b4-tick input[type=checkbox]{flex:none;width:18px;height:18px;margin:0;accent-color:#2D6A4F}
+
+@media (max-width:420px){#ls-b4-godest{flex-direction:column}#ls-b4-godest button{border-right:none;border-bottom:1px solid var(--br)}#ls-b4-godest button:last-child{border-bottom:none}}   
+@media (max-width:420px){#med-d-how{grid-template-columns:1fr}#med-d-how button{border-right:none}#med-d-how button:nth-last-child(-n+2){border-bottom:1px solid var(--br)}#med-d-how button:last-child{border-bottom:none}}
 
 .ls-medsug{border:1px solid var(--br);border-radius:10px;margin-top:6px;overflow:hidden;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.06)}
 .ls-medsug-h{padding:8px 12px 4px;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--t3);background:var(--bg)}
@@ -11679,16 +11688,18 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
     <div id="ls-hm-milk"></div>
     <div id="ls-hm-btv"></div>
     <div id="ls-hm-reg"></div>
+    <div id="ls-hm-due"></div>
     <div id="ls-hm-cab"></div>
     <div id="ls-hm-kpi" class="lskpi" style="grid-template-columns:repeat(3,1fr)"></div>
     <div id="ls-hm-filter" class="lshm-filt"></div>
-    <div style="display:flex;margin-bottom:14px"><button class="btn-pri" style="margin-left:auto" onclick="lsTrFormOpen()">+ Log a treatment</button></div>
+    <div style="display:flex;margin-bottom:14px;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap"><button class="rc-fix" id="ls-vv-btn" style="font-size:13px;min-height:44px;padding:0 10px" onclick="lsB4VisitOpen()">🩺 Vet visit</button><button class="btn-pri" onclick="lsTrFormOpen()">+ Log a treatment</button></div>
     <div id="ls-hm-table"></div>
     <div id="ls-hm-tb"></div>
     <div style="font-size:12px;color:var(--t3);background:var(--br2);border-radius:var(--rs);padding:10px 13px;line-height:1.55;margin-top:14px">Each entry does two jobs: the <b>Cost</b> feeds your allowable business expenses and the <b>Status</b> tracks the safe-to-sell date — log a vaccination once, not twice. Births, deaths and sales are recorded under <b>Herd → Records</b>.</div>
     <div class="ls-rpt-divider"></div>
     <div class="ls-rpt-label">Report</div>
     <button class="ls-report-cta med" onclick="openMedicineAuditReport()"><span class="ic">💉</span><span class="tx"><span class="t">Medicine &amp; Vaccine Audit Report</span><span class="s">Full treatment register, active withdrawals and antibiotic-use summary — export PDF / CSV.</span></span><span class="ar">›</span></button>
+    <button class="ls-report-cta med" id="ls-b4-revbtn" style="margin-top:10px" onclick="lsB4ReviewOpen()"><span class="ic">🩺</span><span class="tx"><span class="t">Annual vet review pack</span><span class="s">Everything your vet reviews each year, from your book. Print or save as PDF.</span></span><span class="ar">›</span></button>
   </div>
 
   
@@ -13345,7 +13356,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
 </div>
 </div>
-<script src="js/app-3-a17a911c26.js"></script>
+<script src="js/app-3-5d86739326.js"></script>
 
 
 <div class="imp-bg" id="imp-hub-bg">
