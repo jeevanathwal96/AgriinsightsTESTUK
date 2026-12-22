@@ -2282,7 +2282,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   var _TREAT_DET_KEYS=['doseEach','doseUnit','site','lastDate','lastTime','marked','reasonKind','enteredOn','error','btvReported','dest',
     'milkH','milkUnit','milkLabel','spcMilkH','timeUnknown','vet','quarters','dry','ticks',
     'pid','spc','wdSrc','lblMeat','lblMilk','lblUnit','lblRev','abxCat','hpWhy','lblQ',
-    'buy','amt','amtUnit','src','plan','together','visit','casVet','casNote','casMeat','casMilk','prev','hp','lambs','apart'];   /* B4: cabinet batch and amount taken (B4.1), course plan (B4.4), given together (B4.5), vet visit (B4.3), cascade vet's own figures and note (B4.3), preventive antibiotic reason (B4.5), highest priority statement (B4.7), lambs (B4.6), kept apart (B4.6) */   /* medicine B2: milk in hours, time not known, cascade vet, quarters, dry cow tube, parlour ticks (no new SQL); B3: the UK list link, the label's figures as used, the antibiotic category and a category B reason */
+    'buy','amt','amtUnit','src','plan','together','visit','casVet','casNote','casMeat','casMilk','prev','hp','lambs','apart','holdOf','counted'];   /* -481: holdOf = the course a carried hold follows (BQ-2), counted = the count that already took it off (BQ-8) */   /* B4: cabinet batch and amount taken (B4.1), course plan (B4.4), given together (B4.5), vet visit (B4.3), cascade vet's own figures and note (B4.3), preventive antibiotic reason (B4.5), highest priority statement (B4.7), lambs (B4.6), kept apart (B4.6) */   /* medicine B2: milk in hours, time not known, cascade vet, quarters, dry cow tube, parlour ticks (no new SQL); B3: the UK list link, the label's figures as used, the antibiotic category and a category B reason */
   function _treatDetails(t){ if(!t) return null; var o={}, n=0;
     _TREAT_DET_KEYS.forEach(function(k){ var v=t[k]; if(v!=null && v!=='' && !(typeof v==='object' && !Object.keys(v).length)){ o[k]=v; n++; } });
     return n?o:null; }
@@ -2299,7 +2299,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       cost:(b.cost!=null&&b.cost!=='')?Number(b.cost):null, entered_on:b.enteredOn||null, used_up:b.usedUp||null, error:b.error||null,
       changes:Array.isArray(b.changes)?b.changes:[] }; }
   var _BUY_B4_KEYS=['packN','packSize','packUnit','inUse','bottles','checks','wholeGroup','abx','rxUntil','billLater','visit','notEmpty'];   /* B4.1-B4.3, B4.6, B4.7 */
-  var _DISP_B4_KEYS=['amt','amtUnit','reason'];   /* B4.1, B4.2 */
+  var _DISP_B4_KEYS=['amt','amtUnit','reason','counted'];   /* B4.1, B4.2 */
   function _b4Pick(x, keys){ var o={}, n=0; keys.forEach(function(k){ var v=x[k]; if(v!=null && v!=='' && !(Array.isArray(v)&&!v.length)){ o[k]=v; n++; } }); return n?o:null; }
   function _b4Read(x, d, keys){ if(d && typeof d==='object') keys.forEach(function(k){ if(d[k]!=null && d[k]!=='') x[k]=d[k]; }); return x; }
   function medBuyToDbP(b,fid){ var r=medBuyToDb(b,fid); if(CAN_MED_BUY_PID) r.pid=b.pid||null; if(CAN_MED_B4) r.details=_b4Pick(b,_BUY_B4_KEYS); return r; }
@@ -3828,6 +3828,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(prefs.sprayKind && typeof prefs.sprayKind==='object') p.orSprayKind = prefs.sprayKind;
     /* medicine B2.2: how the farm milks ({mode:'1x'|'2x'|'3x'|'robot', times:['05:00','16:00'], at}). Farm-level, never queried: prefs, no SQL. */
     if(prefs.milking && typeof prefs.milking==='object' && /^(1x|2x|3x|robot)$/.test(String(prefs.milking.mode||''))) p.milking = prefs.milking;
+    if(typeof prefs.phone==='string') p.farmPhone = prefs.phone.slice(0, 30);   /* -481 (BQ-6): '' = removed on purpose, so another computer drops it too */
+    if(Array.isArray(prefs.medCerts)) p.medCerts = prefs.medCerts;   /* -481 (BQ-5): the owner's or family's medicines certificates. Prefs, no SQL. */
     return p;
   }
   function _profPrefsNext(prev, st){
@@ -3860,7 +3862,9 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(st && (st.ctAssoc!=null || st.ctMonths!=null)){ next.ct = { assoc: +st.ctAssoc||0, months: +st.ctMonths||12 }; has=true; }   /* -474 (TAX-006) */
     if(st && st.bloomRecs && typeof st.bloomRecs==='object'){ next.bloom = st.bloomRecs; has=true; }   /* -477 (F4 a) */
     if(st && st.orSprayKind && typeof st.orSprayKind==='object'){ next.sprayKind = st.orSprayKind; has=true; }   /* -477 (F4 a) */
-    if(st && st.milking && typeof st.milking==='object' && /^(1x|2x|3x|robot)$/.test(String(st.milking.mode||''))){ next.milking = { mode: st.milking.mode, times: (Array.isArray(st.milking.times)?st.milking.times:[]).filter(function(x){ return /^\d{2}:\d{2}$/.test(String(x)); }).slice(0,3), at: st.milking.at||null }; has=true; }   /* medicine B2.2 */
+    if(st && st.milking && typeof st.milking==='object' && /^(1x|2x|3x|robot)$/.test(String(st.milking.mode||''))){ next.milking = { mode: st.milking.mode, times: (Array.isArray(st.milking.times)?st.milking.times:[]).filter(function(x){ return /^\d{2}:\d{2}$/.test(String(x)); }).slice(0,3), at: st.milking.at||null }; has=true; }
+    if(st && typeof st.farmPhone==='string' && (st.farmPhone.trim() || typeof next.phone==='string')){ next.phone = st.farmPhone.trim().slice(0, 30); has=true; }   /* -481 (BQ-6) */
+    if(st && Array.isArray(st.medCerts) && (st.medCerts.length || Array.isArray(next.medCerts))){ next.medCerts = st.medCerts; has=true; }   /* -481 (BQ-5) */   /* medicine B2.2 */
     return has ? next : null;
   }
 
