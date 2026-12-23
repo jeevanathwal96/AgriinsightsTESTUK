@@ -816,7 +816,9 @@ function _sessionUid(){
         (AI.load.documents ? _tk('documents').catch(function (e) { console.error('documents load', e); return null; }) : Promise.resolve(null)),
         /* Sustainability Phase 1 (-434-sus1): its eleven tables. Never fatal: null = not on this project yet. */
         (AI.load.sus ? Promise.resolve().then(function () { return AI.load.sus(fid); }).catch(function (e) { console.warn('sustainability load', e && e.message); return null; }) : Promise.resolve(null))
-      ]).then(function (r) {
+      ]).then(function (r) {   /* -484: the last record of its kind, deleted on another device, leaves this one too */
+        return (AI.sync && AI.sync.settleDeleted) ? AI.sync.settleDeleted({ livestock: r[0], crops: r[1], orchard: r[2], workers: r[4] }).catch(function (e) { console.warn('deleted records', e); }).then(function () { return r; }) : r;
+      }).then(function (r) {
         var ls = r[0], cr = r[1], orc = r[2], pl = r[3], wk = r[4], pf = r[5], coop = r[6], rl = r[7], rn = r[8];
         try { if (window.ST && Array.isArray(r[9]) && typeof window.ukPhoneDocsApply === 'function') window.ukPhoneDocsApply(r[9]); } catch (e) { console.error('documents apply', e); }   /* -421 */
         /* Never load over an area that still has something unsent on this device. */
