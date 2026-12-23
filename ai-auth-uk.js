@@ -904,6 +904,8 @@ function _sessionUid(){
            own - only an actual array replaces them. Before this the rules never
            left the machine that made them. */
         try { if (window.ST && Array.isArray(rl) && !_unsent('rules')) ST.catRules = rl; } catch (e) { console.error('rules apply', e); }
+        /* -485: an area with something unsent kept its own copy: its saver goes on comparing with what that copy came from */
+        try { if (AI.sync && AI.sync.settleLoad) AI.sync.settleLoad(); } catch (e) { console.warn('settle load', e); }
         /* Sustainability: merged by local_id in the page (susHydrate), never over anything this device has not sent. */
         try { if (r[10] && !_unsent('sus') && typeof window.susHydrate === 'function') window.susHydrate(r[10]); } catch (e) { console.error('sustainability apply', e); }
         try { if (typeof window.saveState === 'function') window.saveState(); } catch (e) {}

@@ -853,6 +853,9 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
          a scoped delete has. */
       if(r.id!=null) t.ids.push(r.id);
     });
+    /* -485: kept until hydrate says whether this load was laid over the screen (_settleLoad). The oldest one wins: a load read early
+       and then read again must not leave the first reading behind as "what the screen came from". */
+    if(_AREA_OF[table] && !_SRV_PREV[table] && _SRV[table] && _SRV[table].loaded) _SRV_PREV[table]=_SRV[table];
     _SRV[table]=t; delete _PRIME[table];
     /* Every id is noted above, so the next save deletes all of them; what the app
        works with from here is the set with the repeats taken out. */
@@ -890,13 +893,13 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     return rows;
   }
   /* Sign-out, or a switch to another farm. Another farm's rows are not ours. */
-  function _srvForget(){ _PRIME=Object.create(null); _SRV=Object.create(null); _SRV_ONE=Object.create(null); }
+  function _srvForget(){ _PRIME=Object.create(null); _SRV=Object.create(null); _SRV_ONE=Object.create(null); _SRV_PREV=Object.create(null); _ONE_PREV=Object.create(null); _ccrPrev=null; _lsFolded=Object.create(null); _lsFoldPrev=null; }
   /* -454 (UK-012, owner sign-off 28 Nov, option a): WRITE ONLY WHAT THE FARMER CHANGED. A table with one row per farm (no
      local_id, so _SRV cannot key it) is remembered as loaded here; its saver skips the upsert when the row it would send is
      the one the server already holds, or is untouched defaults the server never had. Live -450: opening Crops wrote 9 area
      rows and a settings row nobody chose, and saving a herd re-sent worker_settings and the 11 orchard items. */
   var _SRV_ONE=Object.create(null);
-  function _srvOneNote(table, rows){ _SRV_ONE[table]={ loaded:true, row:(rows&&rows.length)?rows[0]:null }; }
+  function _srvOneNote(table, rows){ if(!_ONE_PREV[table] && _SRV_ONE[table]) _ONE_PREV[table]=_SRV_ONE[table]; _SRV_ONE[table]={ loaded:true, row:(rows&&rows.length)?rows[0]:null }; }
   function _srvOneSkip(table, row, defaultsRow){
     var m=_SRV_ONE[table]; if(!m || !m.loaded) return false;            /* never loaded here: write as before */
     if(m.row) return _srvSame(m.row, row);                                /* the same as the server's row */
@@ -913,6 +916,23 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
      untouched herds as edited now, and a birth or sale recorded on the phone since then was read as already counted.
      So: a save sends only the rows changed on THIS device since it loaded or last sent them. */
   var _PRIME=Object.create(null);   // table -> {key: server row} read just before a catch-up save; never entitles a delete
+  var _SRV_PREV=Object.create(null), _ONE_PREV=Object.create(null), _ccrPrev=null;   // the memory from before a load, until it is known whether that load reached the screen
+  /* Every table each area loads. A load that is read but NOT laid (the area still has something unsent) must not become what this device
+     is compared with: the screen shows the older copy, so every row another device changed or deleted would look like an edit made here,
+     and in the tables saved whole, every row it added would look like one removed here. */
+  var _AREA_T={ livestock:['livestock_fields','herds','herd_classes','livestock_benchmarks','livestock_moves','livestock_treatments','animals','livestock_health','livestock_breedings','livestock_med_buys','livestock_med_disposals','livestock_vet_visits','livestock_vet_reviews'],
+    crops:['crop_lands','crop_events','crop_inputs','crop_compliance_areas','crop_compliance_settings','crop_compliance_logs','crop_compliance_docs','crop_compliance_readings','crop_compliance_log_photos'],
+    orchard:['orchard_blocks','orchard_block_docs','orchard_pricing','orchard_pricing_others','orchard_sprays','orchard_harvest','orchard_compliance_items','orchard_compliance_docs','orchard_compliance_checks','orchard_compliance_readings'],
+    plan:['plan_crops','plan_events'], workers:['workers','worker_settings','worker_ledger','worker_leave_log','worker_docs','payroll_entries','pay_runs','pay_run_applied'], rules:['category_rules'] };
+  var _AREA_OF=Object.create(null); Object.keys(_AREA_T).forEach(function(a){ _AREA_T[a].forEach(function(t){ _AREA_OF[t]=a; }); });
+  /* Hydrate has laid its loads: an area with something unsent kept its own copy, so its earlier memory goes back. */
+  function _settleLoad(){ Object.keys(_AREA_T).forEach(function(a){ var kept=sync.isUnsent(a);
+      _AREA_T[a].forEach(function(t){ if(kept){ if(_SRV_PREV[t]) _SRV[t]=_SRV_PREV[t]; if(_ONE_PREV[t]) _SRV_ONE[t]=_ONE_PREV[t]; } delete _SRV_PREV[t]; delete _ONE_PREV[t]; });
+      if(a==='crops'){ if(kept && _ccrPrev) _ccr=_ccrPrev; _ccrPrev=null; }
+      if(a==='livestock'){ if(kept && _lsFoldPrev) _lsFolded=_lsFoldPrev; _lsFoldPrev=null; } }); }
+  /* A background look (aiRepullShared) and the documents only ADD rows this tab has never seen; it keeps its own copy of the rest, so the
+     rest of the memory stays as it was too. */
+  function _srvSeenNew(table, rows){ if(_SRV[table]) _srvWrote(table, rows); else _srvNote(table, rows); }
   var _DT=/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d/;
   function _dtMs(v){ v=String(v).replace(' ','T').replace(/(\.\d{3})\d+/,'$1'); return Date.parse(/(Z|[+-]\d\d(:?\d\d)?)$/.test(v) ? v.replace(/([+-]\d\d)$/,'$1:00') : v+'Z'); }
   function _canon(v){ if(Array.isArray(v)) return v.map(_canon); if(!v || typeof v!=='object') return v;
@@ -971,7 +991,13 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     Object.keys(D[1]).forEach(function(tb){ var p=D[1][tb]; if(!Array.isArray(st[p])) return;
       var keep=st[p].filter(function(x){ var m=x && x.id!=null && marks[tb+'|'+String(x.id)]; if(!m) return true; if(!unsent) return false;
         try{ return !(m.was && _DEL_TO[tb] && _srvUntouched(tb, m.was, _DEL_TO[tb](x,fid))); }catch(e){ return true; } });
-      if(keep.length!==st[p].length){ n+=st[p].length-keep.length; st[p]=keep; } });
+      if(keep.length!==st[p].length){
+        /* -485: a dropped field takes its linked planning line with it, or the crop stays in this device's forecast. Not while the plan
+           holds an edit nobody has seen. */
+        if(tb==='crop_lands' && global.ST_PLAN && Array.isArray(global.ST_PLAN.crops) && !sync.isUnsent('plan')){
+          var off=Object.create(null); st[p].forEach(function(x){ if(keep.indexOf(x)<0 && x.planId) off[x.planId]=1; });
+          global.ST_PLAN.crops=global.ST_PLAN.crops.filter(function(c){ return !(c && c.linkId && off[c.linkId]); }); }
+        n+=st[p].length-keep.length; st[p]=keep; } });
     return n; }
   /* Just before a load is laid over the screen: got = {livestock, crops, orchard, workers} as the server returned them. */
   async function _settleDeleted(got){
@@ -2550,6 +2576,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   function _lsFold(h, p){
       var stored=Number(h.qty)||0, derived=Math.max(0, stored+p.delta);
       if(derived===stored) return null;
+      var was=_lsCountOf(h);
       h.qty=derived;
       if(h.classes){
         Object.keys(p.cls).forEach(function(k){
@@ -2561,13 +2588,27 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
           c.n=Math.max(0,(Number(c.n)||0)+d);
         });
       }
+      _lsCounted(h, was);
       return { herd:h.id, name:h.name||'', type:h.type||'', stored:stored, derived:derived, moves:p.n };
+  }
+  /* -485: counting another device's move into a herd is not an edit made here. The remembered rows move by the same number of head, so the
+     herd is not sent for it, and a save made for another reason still asks for the moves recorded since. When such a herd IS sent, its
+     whole class split goes with it (_lsFolded), because the server's class counts do not hold the move yet. */
+  var _lsFolded=Object.create(null), _lsFoldPrev=null;
+  function _lsCountOf(h){ var o={ qty:Number(h.qty)||0, cls:Object.create(null) }; (h.classes||[]).forEach(function(c){ o.cls[String(c.k)]=Number(c.n)||0; }); return o; }
+  function _lsCounted(h, was){
+    var fid=farm.active(), id=String(h.id), now=_lsCountOf(h);
+    var shift=function(table, key, col, d){ var t=_SRV[table], k=_srvKey(table,key); if(!t || k==null || !d) return;
+      [t.rows, t.echo].forEach(function(m){ if(m && m[k]){ var c={}; c[col]=Math.max(0,(Number(m[k][col])||0)+d); m[k]=Object.assign({}, m[k], c); } }); };
+    shift('herds', {farm_id:fid,local_id:id}, 'qty', now.qty-was.qty);
+    Object.keys(now.cls).forEach(function(c){ shift('herd_classes', {farm_id:fid,herd_local_id:id,class_key:c}, 'count', now.cls[c]-(was.cls[c]||0)); });
+    _lsFolded[fid+'|'+id]=1;
   }
   /* -484: the phone recorded a birth or a sale while this page was open. Saving that herd from here would stamp it as edited after the
      move, and the next load would take the move as already counted. So read the moves made since this device last saw the herd and count
      them in first. A herd whose count was typed over by hand is left as typed: that is the farmer's own count. */
   async function _lsCatchMoves(stls, hrows, newMoves, fid){
-    var held=(_SRV.herds && _SRV.herds.rows) || {}, ask=[], since=null;
+    var held=(_SRV.herds && _SRV.herds.rows) || _PRIME.herds || {}, ask=[], since=null;   /* _PRIME: a save of what was typed offline, before anything has loaded */
     hrows.forEach(function(r){ var m=held[_srvKey('herds',r)]; if(!m || !m.updated_at || !(newMoves[r.local_id] || (Number(m.qty)||0)===(Number(r.qty)||0))) return; ask.push(m); if(!since || m.updated_at<since) since=m.updated_at; });
     if(!ask.length) return false;
     try{
@@ -2582,8 +2623,9 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       return any;
     }catch(e){ return false; }
   }
-  load.livestock = async function(farmId){
-    farmId = farmId || farm.active();
+  /* opt.peek: a background look that lays nothing over the herds, so it must not move the memory they are compared with (-485) */
+  load.livestock = async function(farmId, opt){
+    farmId = farmId || farm.active(); const peek=!!(opt && opt.peek), note=peek?function(){}:_srvNote, noteNew=peek?_srvSeenNew:_srvNote;
     const [cp,hd,hc,bm,mv,tr,an,he] = await Promise.all([
       selectAll(() => client().from('livestock_fields').select('*').eq('farm_id',farmId).order('created_at')),
       selectAll(() => client().from('herds').select('*').eq('farm_id',farmId).order('created_at')),
@@ -2595,11 +2637,11 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       selectAll(() => client().from('livestock_health').select('*').eq('farm_id',farmId).order('created_at',{ascending:false}))
     ]);
     for(const r of [cp,hd,hc,bm,mv,tr,an,he]) if(r.error) throw r.error;
-    _lsSnap=null;   /* -484: the next save is worked out against this load */
-    _srvNote('livestock_fields', cp.data);      _srvNote('herds', hd.data);
-    _srvNote('herd_classes', hc.data);          _srvNote('livestock_benchmarks', bm.data);
-    _srvNote('livestock_moves', mv.data);       _srvNote('livestock_treatments', tr.data);
-    _srvNote('animals', an.data);               _srvNote('livestock_health', he.data);
+    if(!peek){ _lsSnap=null; if(!_lsFoldPrev) _lsFoldPrev=_lsFolded; _lsFolded=Object.create(null); }   /* -484: the next save is worked out against this load */
+    note('livestock_fields', cp.data);          note('herds', hd.data);
+    note('herd_classes', hc.data);              note('livestock_benchmarks', bm.data);
+    noteNew('livestock_moves', mv.data);        noteNew('livestock_treatments', tr.data);
+    noteNew('animals', an.data);                noteNew('livestock_health', he.data);
     var byHerd={};
     (hc.data||[]).forEach(function(r){ (byHerd[r.herd_local_id]=byHerd[r.herd_local_id]||[]).push({k:r.class_key,n:Number(r.count)||0,v:Number(r.class_value)||0}); });
     var herds=(hd.data||[]).map(function(r){ var h=herdFromDb(r); var cs=byHerd[r.local_id]; if(cs&&cs.length) h.classes=cs; return h; });
@@ -2612,7 +2654,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     var _lsPend=_lsPendingMoves(hd.data, mv.data), _lsRecon=[];
     herds.forEach(function(h){
       var p=_lsPend[String(h.id)];
-      if(!p) return;
+      if(peek || !p) return;
       if(!p.delta) return;
       var _f=_lsFold(h,p); if(_f) _lsRecon.push(_f);
     });
@@ -2624,7 +2666,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     // Breeding — queried separately & resiliently: a farm whose Supabase hasn't run the
     // livestock_breeding migration must still load all its other livestock data.
     var breedings=[];
-    try{ var bd=await selectAll(() => client().from('livestock_breedings').select('*').eq('farm_id',farmId).order('created_at')); if(!bd.error){ _srvNote('livestock_breedings', bd.data); breedings=(bd.data||[]).map(breedingFromDb); } }
+    try{ var bd=await selectAll(() => client().from('livestock_breedings').select('*').eq('farm_id',farmId).order('created_at')); if(!bd.error){ note('livestock_breedings', bd.data); breedings=(bd.data||[]).map(breedingFromDb); } }
     catch(e){ /* table not migrated yet — ignore */ }
     /* Medicine B1: null (not []) when the tables are not there, so the device keeps its own copy.
        B4 (-480): the four medicine tables are asked for together, one round trip, not four one after another
@@ -2636,13 +2678,13 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       CAN_MED_B4?_medQ('livestock_vet_visits'):null, CAN_MED_B4?_medQ('livestock_vet_reviews'):null ]);
     if(CAN_MED_B1){ try{
       var mb=_med[0], md=_med[1];
-      if(mb && md && !mb.error && !md.error){ _srvNote('livestock_med_buys', mb.data); _srvNote('livestock_med_disposals', md.data); medBuys=(mb.data||[]).map(medBuyFromDb); medDisposals=(md.data||[]).map(medDispFromDb); }
+      if(mb && md && !mb.error && !md.error){ note('livestock_med_buys', mb.data); note('livestock_med_disposals', md.data); medBuys=(mb.data||[]).map(medBuyFromDb); medDisposals=(md.data||[]).map(medDispFromDb); }
       else console.warn('medicine cabinet load', (mb&&mb.error)||(md&&md.error));
     }catch(e){ console.warn('medicine cabinet load', e); } }
     /* Medicine B4: vet visits and signed reviews; null when the tables are not there (the device keeps its copy) */
     if(CAN_MED_B4){ try{
       var vv=_med[2], vr=_med[3];
-      if(vv && vr && !vv.error && !vr.error){ _srvNote('livestock_vet_visits', vv.data); _srvNote('livestock_vet_reviews', vr.data); vetVisits=(vv.data||[]).map(vetVisitFromDb); vetReviews=(vr.data||[]).map(vetReviewFromDb); }
+      if(vv && vr && !vv.error && !vr.error){ note('livestock_vet_visits', vv.data); note('livestock_vet_reviews', vr.data); vetVisits=(vv.data||[]).map(vetVisitFromDb); vetReviews=(vr.data||[]).map(vetReviewFromDb); }
     }catch(e){ console.warn('vet visits load', e); } }
     /* The table is livestock_fields, matching the app property `fields`. Renaming the
        column would need a migration for no benefit, so the mapping happens here. */
@@ -2672,7 +2714,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     farmId=farmId||farm.active();
     const r=await selectAll(() => client().from('fuel_issues').select('*').eq('farm_id',farmId).order('issue_date',{ascending:false}));
     if(r.error) throw r.error;
-    _fuelSnap=null; _srvNote('fuel_issues', r.data);
+    _fuelSnap=null; _srvSeenNew('fuel_issues', r.data);   /* -485: only ever merged into the device's own */
     return (r.data||[]).map(fuelFromDb);
   };
   var _fuelSnap=null;
@@ -2909,7 +2951,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     farmId=farmId||farm.active();
     const r=await selectAll(() => client().from('farm_documents').select('*').eq('farm_id',farmId).order('issued_at',{ascending:false}));
     if(r.error) throw r.error;
-    _docSnap=null; _srvNote('farm_documents', r.data);
+    _docSnap=null; _srvSeenNew('farm_documents', r.data);   /* -485: the page keeps its own documents */
     return (r.data||[]).map(docFromDb);
   };
   var _docSnap=null;
@@ -2958,6 +3000,10 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       var _hRows=function(){ var all=herds.map(function(h){return herdToDb(h,fid);}), ch=_srvChanged('herds',all); return all.filter(function(r){ return withHerd[r.local_id] || ch.indexOf(r)>=0; }); };
       var hrows=_hRows();
       if(await _lsCatchMoves(stls, hrows, withMove, fid)){ hrows=_hRows(); allClasses=[]; herds.forEach(function(h){ allClasses=allClasses.concat(classRows(h,fid)); }); hcOut=_srvChanged('herd_classes', allClasses); hcOut.forEach(function(r){ if(!withHerd[r.herd_local_id]){ withHerd[r.herd_local_id]=1; hrows=_hRows(); } }); }
+      /* -485: a herd that had another device's move counted in goes with its whole class split */
+      { const inHc=Object.create(null); hcOut.forEach(function(r){ inHc[r.herd_local_id+'|'+r.class_key]=1; });
+        const fold=Object.create(null); hrows.forEach(function(r){ if(_lsFolded[fid+'|'+r.local_id]) fold[r.local_id]=1; });
+        if(Object.keys(fold).length) hcOut=hcOut.concat(allClasses.filter(function(r){ return fold[r.herd_local_id] && !inHc[r.herd_local_id+'|'+r.class_key]; })); }
       await _sendRows('livestock_moves', mvOut);
       if(hrows.length){
         var he=(await client().from('herds').upsert(hrows,{onConflict:'farm_id,local_id'})).error;
@@ -2972,6 +3018,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
         hrows.forEach(function(r){ delete _lsOwed[fid+'|'+r.local_id]; });
       }
       await _sendRows('herd_classes', hcOut, 'farm_id,herd_local_id,class_key');
+      hrows.forEach(function(r){ delete _lsFolded[fid+'|'+r.local_id]; });
       for(const h of herds){ var keys=(h.classes||[]).map(function(c){return c.k;});
         /* Only the classes THIS device loaded for THIS herd, so a class added
            elsewhere since is not destroyed by a tab that never saw it. Never
@@ -3035,6 +3082,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       _lsSnap=snap;
       return true;
     },
+    /* -485: a move the background look brought in has been counted into its herd (index-uk.html, _aiApplyMergedMove) */
+    countOf(h){ return _lsCountOf(h); }, countedIn(h, was){ _lsCounted(h, was); },
     async addHealth(h){ const fid=farm.active(); if(!fid||!h) return; const row=healthToDb(h,fid); /* local_id has always been sent; using it on the way in too means a retry writes the dosing once (-411). */ const q=(row.local_id!=null&&row.local_id!=='')?client().from('livestock_health').upsert(row,{onConflict:'farm_id,local_id'}):client().from('livestock_health').insert(row); const e=(await q).error; if(e) throw e; return true; },
     async removeAnimal(localId){ const fid=farm.active(); if(!fid||localId==null) return; const e=(await client().from('animals').delete().eq('farm_id',fid).eq('local_id',String(localId))).error; if(e) throw e; _srvForgetRows('animals','local_id',[String(localId)]); _lsSnap=null; return true; },
     /* -438-sus5r (U18): a "Register correction" is an ordinary movement and can be deleted, which puts the count back. Moves are
@@ -3191,6 +3240,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   function _ccrRow(fid, rd, i){ return { farm_id: fid, local_id: String(rd.id), area_key: 'water', reading_date: rd.date || null, m3: (rd.m3 != null && rd.m3 !== '') ? Number(rd.m3) : null, sort_idx: i }; }
   function _ccrNoteLoad(fid, rows){
     if(!Array.isArray(rows)) return;
+    if(!_ccrPrev && _ccr.farm===fid && _ccr.loaded) _ccrPrev=Object.assign({}, _ccr);   /* -485 (_settleLoad) */
     var m = _ccrFor(fid); m.loaded = true; m.known = Object.create(null); m.sent = Object.create(null); m.legacy = [];
     rows.forEach(function(r){ if(!r) return;
       if(r.local_id != null && r.local_id !== ''){ var k = String(r.local_id); m.known[k] = 1;
@@ -5292,6 +5342,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     isLocalReady(){ return _localReady; },
     whenLocalReady(ms){ return _whenLocalReady(ms); },
     _serverNewerThan: _serverNewerThan,
+    settleLoad(){ _settleLoad(); },   /* -485: and says so once every load is laid */
     settleDeleted(got){ return _settleDeleted(got); },   /* -484: hydrate asks this just before it lays a load over the screen */
     async catchUp(){
       if(!farm.active()) return;
