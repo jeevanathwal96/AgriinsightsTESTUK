@@ -75,7 +75,7 @@
       var x = it[a.id]; if (!x || x.state !== 'yes') return;
       var d = byDet[a.id]; list.push(row(a, x, d ? d.evidence + '.' : (x.src === 'farmer' ? 'Added by you on ' + D(x.on) + '.' : (x.evidence || 'Found in your records earlier') + '.')));
     });
-    var sugg = det.filter(function (d) { var x = it[d.id]; return !x || (x.state !== 'yes' && x.state !== 'no'); });
+    var sugg = det.filter(function (d) { var x = it[d.id]; return !x || (x.state !== 'yes' && x.state !== 'no'); }).map(function (d) { var sm = sampleAs(d); return sm ? Object.assign({}, d, { name: sm[0], evidence: sm[1].replace(/\.$/, '') }) : d; });
     return { list: list, sugg: sugg };
   }
   /* -440 (UX-13): what each asker wants, filtered by the farm: no slurry, no storage record; no stock, no manure or inventory record; outside
@@ -95,16 +95,21 @@
     if (nvzOff) cl.sort(function (x, y) { return (/Nitrate Vulnerable Zone|\bNVZ\b/.test(x.text) ? 1 : 0) - (/Nitrate Vulnerable Zone|\bNVZ\b/.test(y.text) ? 1 : 0); });
     return cl;
   }
-  function row(a, x, ev) { return { id: a.id, name: a.name, kind: a.kind, what: a.what || '', tool: a.tool || null, records: fitRecords(a), claims: fitClaims(a), state: x.state, src: x.src, on: x.on || null,
-    withdrawnAt: x.withdrawnAt || null, allowedAgainAt: x.allowedAgainAt || null, email: x.email || '', evidence: ev }; }
+  /* -483 release 2 (F4): the sample farm never shows a real company as asking for its records or getting them. A real farm sees its own. */
+  var SAMPLE_AS = { buyer: ['Your grain buyer', 'Grain sales in your records.'], bank: ['Your bank', 'Loan repayments in your records.'], oxbury: ['Your farm lender', 'Loan repayments in your records.'] };
+  function sampleAs(a) { try { return W.__AI_GUEST && typeof W.d8IsDemo === 'function' && W.d8IsDemo() && (a.id === 'openfield' || a.id === 'barclays' || a.id === 'oxbury') ? SAMPLE_AS[a.id] || SAMPLE_AS[a.kind] : null; } catch (er) { return null; } }
+  function row(a, x, ev) { var sm = sampleAs(a); return { id: a.id, name: sm ? sm[0] : a.name, kind: a.kind, what: sm ? '' : a.what || '', tool: a.tool || null, records: fitRecords(a), claims: sm ? [] : fitClaims(a), state: x.state, src: x.src, on: x.on || null,
+    withdrawnAt: x.withdrawnAt || null, allowedAgainAt: x.allowedAgainAt || null, email: x.email || '', evidence: sm ? sm[1] : ev }; }
   function askerById(c, id) { return askers(c).list.filter(function (r) { return r.id === id; })[0] || null; }
 
   /* ── the records, from the one computation (the words and tiles the page shows) ── */
-  function tilesOf(c) { try { return (c.h && typeof W.susHealthTiles === 'function') ? W.susHealthTiles(c, c.h, c.h.Y) : []; } catch (er) { return []; } }
+  function tilesOf(c) { try { return (c.h && typeof W.susHealthTiles === 'function') ? W.susHealthTiles(c, c.h, c.h.view) : []; } catch (er) { return []; } }
   function tileK(c, k) { return tilesOf(c).filter(function (t) { return t.k === k; })[0] || null; }
   function words() { return (A() && A().words) || {}; }
+  /* -483 release 2 (F1): a pack made in January is for the last full year, like the page; the manure and NVZ records follow the legal year and say so */
+  function packYear(c) { return c.h && c.h.view ? c.h.view : c.year; }
   function sec(c, key, tool) {
-    var L = LIB(), R = (L && L.records[key]) || { label: key, module: '' }, w = words(), H = c.h, Y = c.year, s = { key: key, label: R.label, module: R.module, ready: 'missing', big: '', status: '', line: '', table: null, notes: [] };
+    var L = LIB(), R = (L && L.records[key]) || { label: key, module: '' }, w = words(), H = c.h, Y = packYear(c), s = { key: key, label: R.label + (Y !== c.year && /^(manure|store|sheep|nvz|urea)$/.test(key) ? ', ' + c.year : ''), module: R.module, ready: 'missing', big: '', status: '', line: '', table: null, notes: [] };
     var fill = function (o) { if (!o) return; s.big = o.big; s.status = o.st ? o.st[1] : ''; s.line = o.line || ''; };
     if (key === 'manure') { var M = c.manure; fill(w.manure && w.manure(c)); s.ready = M && M.rows.length ? (M.perHa != null ? 'ready' : 'part') : 'missing';
       if (M && M.rows.length) s.table = { head: ['Legal class', 'Average head', 'kg N a head', 'kg N'], rows: M.rows.map(function (r) { return [String(r.label || r.key) + rowEst(r), Math.round(r.head * 10) / 10, r.rate, Math.round(r.kg)]; }).concat([['Total', '', '', Math.round(M.kg)]]) };
@@ -126,12 +131,12 @@
         if (fl.length) s.table = { head: ['Product', 'Spread on'], rows: fl.map(function (u) { return [u.product, u.date]; }) }; } }
     else if (key === 'footprint') { var tc = tileK(c, 'c'); fill(tc); var R0 = H && H.years[Y], fp = R0 && R0.fp;
       s.ready = fp && fp.total > 0 ? (Object.keys(fp.srcStatus).some(function (k) { return fp.srcStatus[k] === 'estimate'; }) ? 'part' : 'ready') : 'missing';
-      if (fp && fp.total > 0) { s.table = { head: ['Source', 't CO₂e'], rows: Object.keys(fp.src).sort(function (a, b) { return fp.src[b] - fp.src[a]; }).map(function (k) { return [k + (fp.srcStatus[k] === 'estimate' ? ' (estimate)' : ''), Math.round(fp.src[k] * 10) / 10]; }).concat([['Total', Math.round(fp.total * 10) / 10]]) };
-        s.notes.push('Worked out with the published UK factors for ' + Y + ' (DESNZ, the IPCC 2019 Refinement and the UK greenhouse gas inventory). Nitrous oxide: ' + (H.method ? H.method.label : 'none') + '.'); } }   /* -440 (UX-15): no internal ids */
+      if (fp && fp.total > 0) { if (H.hold && H.hold('footprint' === key ? 'carbon' : '', Y)) s.ready = 'part'; s.table = { head: ['Source', 't CO₂e'], rows: Object.keys(fp.src).sort(function (a, b) { return fp.src[b] - fp.src[a]; }).map(function (k) { return [k + (fp.srcStatus[k] === 'estimate' ? ' (estimate)' : ''), Math.round(fp.src[k] * 10) / 10]; }).concat([['Total', Math.round(fp.total * 10) / 10]]) };
+        s.notes.push('Worked out with the published UK factors for ' + Y + ' (DESNZ, the IPCC 2019 Refinement and the UK greenhouse gas inventory). Nitrous oxide: ' + (H.method ? H.method.label : 'none') + '.'); fp.notCounted.forEach(function (n) { s.notes.push('Not counted: ' + n + '.'); }); } }   /* -440 (UX-15): no internal ids */
     else if (key === 'energy') { var te = tileK(c, 'e'); fill(te); var R1 = H && H.years[Y]; s.ready = R1 && (R1.elec.length || R1.solar || R1.fuel.length || R1.fuelLog) ? (R1.elecNoKwh ? 'part' : 'ready') : 'missing';
-      if (R1 && s.ready !== 'missing') { var lit = 0; R1.fuel.forEach(function (f) { lit += f.litres; }); if (!lit) lit = R1.fuelLog || 0;
+      if (R1 && s.ready !== 'missing') { var lit = 0; R1.fuelRows.forEach(function (f) { lit += f.litres; }); if (R1.gaps.some(function (g) { return g.area === 'Fuel' && g.holds; })) s.ready = 'part';
         s.table = { head: ['Energy', 'Amount'], rows: [['Electricity bought, kWh', R1.fp.energy.gridKwh || 0], ['Solar generated, kWh', R1.solar ? R1.solar.generatedKwh : 0], ['Fuel, litres', Math.round(lit)]] }; } }
-    else if (key === 'water') { var tw = tileK(c, 'w'); fill(tw); var wt = H && H.water[Y]; s.ready = wt && wt.m3 != null ? 'ready' : (wt && wt.readings ? 'part' : 'missing'); }
+    else if (key === 'water') { var tw = tileK(c, 'w'); fill(tw); var wt = H && H.water[H.Y]; s.ready = wt && wt.m3 != null ? 'ready' : (wt && wt.readings ? 'part' : 'missing'); }
     else if (key === 'habitats') { var tn = tileK(c, 'na'); fill(tn); var hb = H && H.hab; s.ready = hb && hb.features ? 'ready' : 'missing';
       if (hb && hb.features) s.table = { head: ['Habitat', 'Amount'], rows: Object.keys(hb.byKind).map(function (k) { var b = hb.byKind[k]; return [(hb.kinds && hb.kinds[k]) || k, k === 'hedge' ? N(b.m) + ' m' : N(b.ha, 2) + ' ha']; }) }; }
     else if (key === 'targets') { var T = H ? H.targets : []; s.ready = T.length ? 'ready' : 'missing'; s.big = T.length ? pl(T.length, 'target') : 'No targets set'; s.line = H && H.baselineYear ? 'Baseline year ' + H.baselineYear + '.' : 'No baseline year chosen.';
@@ -150,8 +155,8 @@
   }
   /* calculator inputs: read from the same computation, keyed as the askers file names them */
   function exportRec(c) {
-    var r = {}, H = c.h, Y = c.year, R = H && H.years[Y], put = function (k, v, unit, from, st) { r[k] = { value: v, unit: unit || '', from: from, status: st || 'records' }; };
-    put('farm.location', NAT[c.nation], '', 'Settings'); put('farm.year', String(Y), '', 'This year');
+    var r = {}, H = c.h, Y = packYear(c), R = H && H.years[Y], put = function (k, v, unit, from, st) { r[k] = { value: v, unit: unit || '', from: from, status: st || 'records' }; };
+    put('farm.location', NAT[c.nation], '', 'Settings'); put('farm.year', String(Y), '', Y === c.year ? 'This year' : 'Last full year');
     if (c.holdingHa) put('land.total_ha', Math.round(c.holdingHa * 10) / 10, 'ha', 'Settings and the land you rent');
     var crops = {}; (A().landsAll() || []).forEach(function (l) { if (!l.planted0 || !(l.area > 0)) return; var k = l.crop || 'No crop'; crops[k] = (crops[k] || 0) + l.area; });
     var ck = Object.keys(crops); if (ck.length) put('land.crops', ck.map(function (k) { return k + ' ' + N(crops[k], 1) + ' ha'; }).join('; '), '', 'Crops and Livestock fields');
@@ -167,7 +172,8 @@
       var mo = {}, MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; R.fert.forEach(function (x) { mo[+String(x.date).slice(5, 7)] = 1; });
       var mk = Object.keys(mo).map(Number).sort(function (a, b) { return a - b; }); if (mk.length) put('fert.timing', mk.map(function (m) { return MO[m - 1]; }).join(', '), '', 'Dates in Crops, Inputs');
       var lt = 0; R.lime.forEach(function (x) { if (x.tonnes > 0) lt += x.tonnes; }); if (lt) put('lime.t', Math.round(lt * 10) / 10, 't', 'Crops, Inputs');
-      var lit = 0; R.fuel.forEach(function (f) { lit += f.litres; }); if (lit) put('fuel.diesel_l', Math.round(lit), 'litres', 'Fuel bills in Money'); else if (R.fuelLog) put('fuel.diesel_l', Math.round(R.fuelLog), 'litres', 'Litres issued in the fuel log', 'estimate');
+      var lit = 0; R.fuelRows.forEach(function (f) { lit += f.litres; }); var fg = R.gaps.some(function (g) { return g.area === 'Fuel' && g.holds; });
+      if (lit) put('fuel.diesel_l', Math.round(lit), 'litres', R.fuelFrom === 'log' ? 'Litres issued in the fuel log' : 'Fuel bills in Money', fg ? 'part' : R.fuelFrom === 'log' || R.fuel.some(function (f) { return f.est; }) ? 'estimate' : 'records');
       if (R.fp.energy.gridKwh) put('elec.kwh', Math.round(R.fp.energy.gridKwh), 'kWh', 'Electricity bills in Money', R.elecNoKwh ? 'part' : 'records');
       if (R.solar && R.solar.generatedKwh) put('solar.kwh', Math.round(R.solar.generatedKwh), 'kWh', 'Solar readings');
     }
@@ -176,7 +182,7 @@
     var tests = (S() ? S().soilTests : []).filter(function (t) { return t && !t.removed; }), ph = tests.filter(function (t) { return Number(t.ph) > 0; }), om = tests.filter(function (t) { return Number(t.om) > 0; });
     if (ph.length) put('soil.ph', 'Average ' + N(ph.reduce(function (s, t) { return s + Number(t.ph); }, 0) / ph.length, 1) + ' from ' + pl(ph.length, 'soil test'), '', 'Soil tests in Crops');
     if (om.length) put('soil.som', 'Average ' + N(om.reduce(function (s, t) { return s + Number(t.om); }, 0) / om.length, 1) + '% from ' + pl(om.length, 'soil test'), '', 'Soil tests in Crops');
-    var w = H && H.water[Y]; if (w && w.m3 != null) put('water.m3', Math.round(w.m3), 'm³', 'Meter readings in Crops');
+    var w = H && H.water[H.Y]; if (w && w.m3 != null) put('water.m3', Math.round(w.m3), 'm³', 'Meter readings in Crops');
     var hb = H && H.hab; if (hb && hb.features) { if (hb.hedgeM) put('hab.hedge_m', Math.round(hb.hedgeM), 'm', 'Nature'); if (hb.byKind.woodland) put('hab.wood_ha', Math.round(hb.byKind.woodland.ha * 100) / 100, 'ha', 'Nature');
       var oth = 0; Object.keys(hb.byKind).forEach(function (k) { if (k !== 'hedge' && k !== 'woodland') oth += hb.byKind[k].ha; }); if (oth) put('hab.other_ha', Math.round(oth * 100) / 100, 'ha', 'Nature'); }
     return r;
@@ -185,14 +191,16 @@
   /* ── the payload: exactly what goes, and what the hash covers ── */
   function payload(c, a, keys, format, email) {
     var T = W.ST || {}, L = LIB();
-    return { v: 1, kind: 'sus-share', to: { id: a.id, name: a.name, email: email || '' }, farm: { name: T.farmName || '', cph: T.cphNumber || '', nation: NAT[c.nation] },
-      year: c.year, made: c.today, law_set: c.law_set || '', factor_set: (c.h && c.h.setFull) || c.factor_set || '', askers_set: L ? L.id + '-' + L.version : '', format: format,
+    var gl = W.susGaps ? W.susGaps.printed(W.susGaps.forRecords(c, keys)) : [];   /* -483 (owner pick Q1 a): a pack can go with gaps, and says so */
+    return Object.assign(gl.length ? { gaps: gl } : {}, { v: 1, kind: 'sus-share', to: { id: a.id, name: a.name, email: email || '' }, farm: { name: T.farmName || '', cph: T.cphNumber || '', nation: NAT[c.nation] },
+      year: packYear(c), made: c.today, law_set: c.law_set || '', factor_set: (c.h && c.h.setFull) || c.factor_set || '', askers_set: L ? L.id + '-' + L.version : '', format: format,
       tool: keys.indexOf('inputs') >= 0 ? a.tool : null,
-      records: keys.map(function (k) { var s = sec(c, k, a.tool); return { key: s.key, label: s.label, module: s.module, ready: s.ready, big: s.big, status: s.status, line: s.line, table: s.table, notes: s.notes }; }) };
+      records: keys.map(function (k) { var s = sec(c, k, a.tool); return { key: s.key, label: s.label, module: s.module, ready: s.ready, big: s.big, status: s.status, line: s.line, table: s.table, notes: s.notes }; }) });
   }
   function renderPack(p, h) {
     var x = '<h1>Records for ' + e(p.to.name) + ', ' + e(p.year) + '</h1><div class="meta">' + e(p.farm.name || 'Your farm') + (p.farm.cph ? (p.farm.nation === 'Northern Ireland' ? ', herd number ' : ', CPH ') + e(p.farm.cph) : '') + ', ' + e(p.farm.nation) + '. Made ' + e(D(p.made)) + ' from the farm’s AgriInsights records and shared with the farmer’s consent. Preview code ' + e(code(h)) + '.</div>';
     x += '<h2>In this pack</h2><table><tr><th>Record</th><th>From</th></tr>' + p.records.map(function (r) { return '<tr><td>' + e(r.label) + '</td><td>' + e(r.module) + '</td></tr>'; }).join('') + '</table>';
+    if (p.gaps) x += '<h2>Missing from these records</h2><p>The figures below don’t include these, so totals may be too low.</p><ul style="margin:4px 0 0;padding-left:20px">' + p.gaps.map(function (g) { return '<li><b>' + e(g.area) + '.</b> ' + e(g.words) + '</li>'; }).join('') + '</ul>';
     p.records.forEach(function (r) {
       x += '<h2>' + e(r.label) + '</h2><p><b>' + e(r.big || 'Not in the records yet') + '</b>' + (r.status ? ': ' + e(r.status) : '') + '. ' + e(r.line) + '</p>';
       if (r.table) x += '<table><tr>' + r.table.head.map(function (hh) { return '<th>' + e(hh) + '</th>'; }).join('') + '</tr>' + r.table.rows.map(function (rw) { return '<tr' + (rw[0] === 'Total' ? ' class="total"' : '') + '>' + rw.map(function (v) { return '<td' + (typeof v === 'number' ? ' class="amt"' : '') + '>' + e(typeof v === 'number' ? N(v, 1) : v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
@@ -202,7 +210,7 @@
     return x;
   }
   function packCsv(p) {
-    var rows = []; p.records.forEach(function (r) { rows.push([r.label, r.big, r.status, r.line]); if (r.table) { rows.push([r.label].concat(r.table.head)); r.table.rows.forEach(function (rw) { rows.push([r.label].concat(rw)); }); } });
+    var rows = (p.gaps || []).map(function (g) { return ['Missing from these records', g.area, 'Missing', g.words]; }); p.records.forEach(function (r) { rows.push([r.label, r.big, r.status, r.line]); if (r.table) { rows.push([r.label].concat(r.table.head)); r.table.rows.forEach(function (rw) { rows.push([r.label].concat(rw)); }); } });
     return typeof W.toCSV === 'function' ? W.toCSV(['Record', 'Figure', 'Status', 'Detail'], rows) : null;
   }
   function fileName(p, ext) { return ('records-for-' + p.to.name + '-' + p.made).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.' + ext; }
@@ -299,11 +307,12 @@
     if (o.step === 'choose') {
       h += '<p class="sus-mini">Tick what to share with ' + e(r.name) + '. Nothing is ticked for you.</p><div class="sus-ask-ch">' + r.records.map(function (k) { var s = sec(c, k, r.tool);
         return '<label class="sus-ask-li"><input type="checkbox" data-sk-rec="' + e(k) + '"' + (o.keys[k] ? ' checked' : '') + '><span><b>' + e(s.label) + '</b><small class="sus-mini">' + e(s.big || 'Not in your records yet') + '</small></span>' + pill(readyPill(s.ready)) + '</label>'; }).join('') + '</div>';
+      var gl = W.susGaps ? W.susGaps.forRecords(c, r.records) : []; if (gl.length) h += W.susGaps.card(c, c.h, packYear(c), gl).replace(/<h3>[^<]*<\/h3>/, '<h3>Missing from these records</h3>').replace(/<p class="sus-mini">Your carbon[^<]*<\/p>/, '<p class="sus-mini">Fill them here, or carry on: the pack will say what’s missing.</p>');
       h += '<fieldset class="sus-ask-fs"><legend class="sus-mini sus-lb">Format</legend>' + ['pdf', 'csv', 'both'].map(function (f) { return '<label class="sus-ask-r"><input type="radio" name="sus-ask-fmt" value="' + f + '"' + (o.format === f ? ' checked' : '') + '> ' + e(FMT[f]) + '</label>'; }).join('') + '</fieldset>';
       h += '<label class="sus-f"><span>Their email, for your log (optional)</span><input type="email" id="sus-ask-email" maxlength="160" value="' + e(o.email) + '" autocomplete="off"></label>';
       h += '</div><div class="sus-snav"><button class="btn-sec" data-sk="close">Cancel</button><button class="btn-pri" data-sk="preview">See exactly what goes</button></div>';
     } else if (o.step === 'preview') {
-      h += '<p class="sus-mini">This is exactly what goes to ' + e(r.name) + ', ' + e(FMT[o.format]) + '. Preview code <code>' + e(code(o.hash)) + '</code>: the log keeps this code, so you can show later what was shared.</p><div class="sus-ask-pv" tabindex="0" aria-label="Preview of the pack">' + renderPack(o.payload, o.hash) + '</div>';
+      h += '<p class="sus-mini">This is exactly what goes to ' + e(r.name) + ', ' + e(FMT[o.format]) + '. Preview code <code>' + e(code(o.hash)) + '</code>: the log keeps this code, so you can show later what was shared.</p>' + (o.payload.gaps ? '<p class="sus-mini"><b>The pack says what’s missing.</b> <button class="sus-lnk" data-sk="back">Go back and fill it in</button></p>' : '') + '<div class="sus-ask-pv" tabindex="0" aria-label="Preview of the pack">' + renderPack(o.payload, o.hash) + '</div>';
       h += '</div><div class="sus-snav"><button class="btn-sec" data-sk="back">Back</button><button class="btn-pri" data-sk="confirm">Next</button></div>';
     } else {
       h += '<p>' + e(pl(o.payload.records.length, 'record')) + ' as ' + e(FMT[o.format]) + ' to <b>' + e(r.name + (o.email ? ' (' + o.email + ')' : '')) + '</b>:</p><ul class="sus-ul">' + o.payload.records.map(function (x) { return '<li>' + e(x.label) + '</li>'; }).join('') + '</ul>' +
@@ -316,6 +325,7 @@
   function toPreview() {
     readChoice(); var o = _ui.ov, c = W.susCompute(), r = c && askerById(c, o.id); if (!r) return;
     var k = chosen(r); o.msg = null;
+    if (W.susRainWaiting && W.susRainWaiting()) { o.msg = 'One moment: your rainfall average is still being read for the carbon figure.'; draw(); return; }
     if (!k.length) { o.msg = 'Tick at least one record to share.'; draw(); return; }
     if (!o.format) { o.msg = 'Choose the format.'; draw(); return; }
     if (o.email && !/^[^\s@<>"'`()\\,;:]+@[^\s@<>"'`()\\,;:]+\.[^\s@<>"'`()\\,;:]+$/.test(o.email)) { o.msg = 'That email address doesn’t look right. Leave it blank if you don’t have it.'; draw(); return; }
@@ -330,7 +340,7 @@
     var again = EN().previewHash(payload(c, r, o.payload.records.map(function (x) { return x.key; }), o.format, o.email));
     if (again !== o.hash) { o.msg = 'Your records changed since the preview, so nothing was sent. Look at the preview again.'; o.step = 'choose'; draw(); return; }
     var p = o.payload, h = o.hash, row = { id: A().uid('sc'), recipient: r.name + (o.email ? ' <' + o.email + '>' : ''), recipientId: r.id, records: p.records.map(function (x) { return x.key; }), labels: p.records.map(function (x) { return x.label; }),
-      format: o.format, hash: h, sentAt: new Date().toISOString(), sentBy: _ui.uid || null, channel: 'download', year: p.year, _new: true };
+      format: o.format, hash: h, sentAt: new Date().toISOString(), sentBy: _ui.uid || null, channel: 'download', year: p.year, gaps: (p.gaps || []).length, _new: true };
     S().consents.push(row);
     if (o.email) { var it = items(true); it[r.id] = Object.assign({}, it[r.id] || { state: r.src === 'profile' ? 'yes' : r.state, src: r.src }, { email: o.email }); }
     close();
@@ -360,11 +370,11 @@
   function exportFor(id) {
     var c = W.susCompute(), r = c && askerById(c, id); if (!r || !r.tool) return;
     var x = EN().exportInputs(r.tool, exportRec(c), LIB()); if (!x) return;
-    var h = '<h1>Inputs for ' + e(x.label) + ', ' + e(c.year) + '</h1><div class="meta">' + e(x.note) + ' ' + (x.orderStatus === 'verified' ? 'Input order: ' + e(x.orderSource) + '.' : 'Our grouping of your inputs: layout to confirm with the tool.') + ' For you to type into ' + e(x.label) + ' or upload yourself: nothing is sent, and nothing is logged. To share it with ' + e(r.name) + ' from here, use Make the pack.</div>' +
+    var h = '<h1>Inputs for ' + e(x.label) + ', ' + e(packYear(c)) + '</h1><div class="meta">' + e(x.note) + ' ' + (x.orderStatus === 'verified' ? 'Input order: ' + e(x.orderSource) + '.' : 'Our grouping of your inputs: layout to confirm with the tool.') + ' For you to type into ' + e(x.label) + ' or upload yourself: nothing is sent, and nothing is logged. To share it with ' + e(r.name) + ' from here, use Make the pack.</div>' +
       '<table><tr>' + EN().EXPORT_COLS.map(function (t) { return '<th>' + e(t) + '</th>'; }).join('') + '</tr>' + EN().exportCsvRows(x).map(function (rw) { return '<tr>' + rw.map(function (v) { return '<td>' + e(typeof v === 'number' ? N(v, 1) : v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>' +
       '<p class="meta">' + x.counts.records + ' from your records, ' + x.counts.part + ' partly, ' + x.counts.estimate + ' estimated, ' + x.counts.missing + ' not in your records yet: ' + e(x.label) + ' may ask you for those.</p>';
     var csv = typeof W.toCSV === 'function' ? W.toCSV(EN().EXPORT_COLS, EN().exportCsvRows(x)) : null;
-    if (typeof W.lsShowReport === 'function') W.lsShowReport('Inputs for ' + x.label, '#1B4332', h, csv, (x.label + '-inputs-' + c.year).toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.csv');
+    if (typeof W.lsShowReport === 'function') W.lsShowReport('Inputs for ' + x.label, '#1B4332', h, csv, (x.label + '-inputs-' + packYear(c)).toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.csv');
   }
   function onClick(ev) {
     var b = ev.target.closest ? ev.target.closest('[data-sk]') : null; if (!b || !on() || !A() || !EN()) return;
@@ -391,5 +401,5 @@
   } catch (er) {}
 
   W.susAsksHtml = function (c) { try { return html(c); } catch (er) { console.warn('sustainability asks', er); return '<div class="sus-card"><p class="sus-mini">Who’s asking could not be shown.</p></div>'; } };
-  W._susAsks = { detect: detect, askers: askers, payload: payload, renderPack: renderPack, exportRec: exportRec, sec: sec, ui: _ui };
+  W._susAsks = { detect: detect, askers: askers, payload: payload, renderPack: renderPack, exportRec: exportRec, sec: sec, ui: _ui, redraw: function () { if (_ui.ov && _ui.ov.step === 'choose') { readChoice(); draw(); } } };
 }(typeof window !== 'undefined' ? window : this));

@@ -169,7 +169,7 @@
     if (data.settings && typeof data.settings === 'object') { var keep = s.settings || {}; s.settings = Object.assign({}, data.settings); if (keep._local) s.settings._local = keep._local;
       if (s.settings.asks === undefined) { if (keep.asks) s.settings.asks = keep.asks; else delete s.settings.asks; }   /* Phase 5: no asks column on the server yet: keep this device's answers */
       /* -439-sus6: the farm facts column (sus_settings.farm_facts, uk-sus6) may not be there yet: keep this device's answers */
-      ['lambingMonth', 'assumeEmptied', 'weeksFrom', 'assumeAnMfg', 'wfpSoil', 'washAsk', 'washM3Wk', 'yardM2', 'lambsPerEwe', 'rentedIn', 'notCountHa', 'nvzSeen'].forEach(function (k) { if (s.settings[k] === undefined && keep[k] !== undefined) s.settings[k] = keep[k]; }); }
+      ['lambingMonth', 'assumeEmptied', 'weeksFrom', 'assumeAnMfg', 'wfpSoil', 'washAsk', 'washM3Wk', 'yardM2', 'lambsPerEwe', 'rentedIn', 'notCountHa', 'nvzSeen', 'gapLitres', 'gapKind', 'fuelUse', 'gapNone'].forEach(function (k) { if (s.settings[k] === undefined && keep[k] !== undefined) s.settings[k] = keep[k]; }); }
     Object.keys(data.tables || {}).forEach(function (k) {
       var srv = data.tables[k]; if (!Array.isArray(srv) || !Array.isArray(s[k])) return;
       var gone = {}; (s.gone[k] || []).forEach(function (id) { gone[String(id)] = 1; });
@@ -314,7 +314,7 @@
       sheepKeeper: (typeof W.ukKeepsSheepOrGoats === 'function') ? W.ukKeepsSheepOrGoats() : false,
       law: LAW() ? LAW().id + '-' + LAW().version : null, fac: FAC() ? FAC().id + '-' + FAC().version : null,
       n: nInputs(),   /* Phase 2: fertiliser inputs, spreading, fields, soil tests, Red Tractor */
-      p4: (typeof W.susHealthInputs === 'function') ? W.susHealthInputs() : null };   /* Phase 4: bills, fuel, lime, water, habitats, solar, targets */
+      p4: (typeof W.susHealthInputs === 'function') ? W.susHealthInputs(t) : null };   /* Phase 4: bills, fuel, lime, water, habitats, solar, targets */
   }
   function rainWet(t) {
     var nm = (typeof W.rnNormalMonthly === 'function') ? W.rnNormalMonthly() : null;
@@ -419,6 +419,7 @@
   var _resT = null;
   function persistResults(c) {
     var s = S(); if (!s || !c || !c.manure) return;
+    if (W.susRainWaiting && W.susRainWaiting()) return;   /* -483 release 2 (F2): saved once, with the rainfall average in it */
     /* a farm with no stock, no store and no flock has no result to keep (and a fresh start must leave nothing behind) */
     if (!c.manure.rows.length && !(c.store && c.store.capacityM3) && !c.sheep && !(c.n && c.n.has) && !(c.h && c.h.any)) {
       /* -454 (UK-031): ...and a farm that HAD stock and now has none drops this year's stored figures. They stayed frozen at
@@ -1589,6 +1590,15 @@
       nForm: pr ? pr.n_form : null, qty: q, qtyUnit: val('sus-fs-unit') || 't', on: on0, supplier: String(val('sus-fs-sup')).slice(0, 120), _new: true });
     _ui.fs = null; save('Added to the fertiliser store');
   }
+  /* -483: one soil test from the pack's gap list; the lab report is attached in Crops */
+  function soilAdd(o) {
+    var L0 = landOf(o.land), g = function (v, lo, hi) { var x = v === '' ? null : num(v); return x !== null && x >= lo && x <= hi ? x : null; };
+    if (!L0) { W.toast && W.toast('Which field?', 'info'); return false; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(o.on) || o.on > today()) { W.toast && W.toast('When was it sampled? Not after today', 'info'); return false; }
+    if ([[o.ph, 3, 10], [o.p, 0, 9], [o.k, 0, 9], [o.mg, 0, 9]].some(function (x) { return x[0] !== '' && g(x[0], x[1], x[2]) === null; })) { W.toast && W.toast('pH is 3 to 10, and an Index is 0 to 9', 'info'); return false; }
+    S().soilTests.push({ id: uid('soil'), land: L0.id, landKind: L0.kind, on: o.on, ph: g(o.ph, 3, 10), p: g(o.p, 0, 9), k: g(o.k, 0, 9), mg: g(o.mg, 0, 9), om: null, sns: null, soil: null, lab: '', attachment: null, _new: true });
+    save('Soil test saved'); return true;
+  }
   function soilSave() {
     var land = val('sus-st-land'), on0 = val('sus-st-on');
     if (!land) { W.toast && W.toast('Which field?', 'info'); return; }
@@ -1863,7 +1873,7 @@
   W.susManureResult = manureResult; W.susInventoryFiled = inventoryFiled; W.susNavSync = navSync; W.susSetupOpen = setupOpen; W.susPrintPack = printPack;
   W.susRedraw = redraw; W._susUi = _ui;
   /* Phase 4 (sus-health-uk.js) works through these, so there is still one state, one save path and one computation */
-  W._susApi = { S: S, set: set, save: save, removeRow: removeRow, uid: uid, today: today, landsAll: function () { return landsAll(); }, goTo: function (v) { goTo(v); },
+  W._susApi = { soilAdd: function (o) { return soilAdd(o); }, productBy: function (n) { return productBy(n); }, S: S, set: set, save: save, removeRow: removeRow, uid: uid, today: today, landsAll: function () { return landsAll(); }, goTo: function (v) { goTo(v); },
                  /* Phase 5: the packs use the same words the tiles show (one figure everywhere) */
                  words: { manure: function (c) { return manureWords(c); }, store: function (c) { return storeWords(c); }, sheep: function (c) { return sheepWords(c); }, n: function (c) { return nWords(c); } } };
   /* Phase 2 */

@@ -1695,6 +1695,17 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       await _syncTxnAssets(id, t, farmId);
       return dbToApp(data);
     },
+    /* -483: the quantity alone, and only while the server still holds what this device saw. {ok:false,row} = changed elsewhere */
+    async setQty(id, qty, unit, was) {
+      let u = client().from('transactions').update({ quantity: Number(qty), unit: unit || null }).eq('id', id);
+      u = (was == null) ? u.is('quantity', null) : u.eq('quantity', Number(was));
+      const { data, error } = await u.select();
+      if (error) throw error;
+      if (data && data.length) return { ok: true, row: dbToApp(data[0]) };
+      const r = await client().from('transactions').select('*').eq('id', id).maybeSingle();
+      if (r.error) throw r.error;
+      return { ok: false, row: r.data ? dbToApp(r.data) : null };
+    },
     async remove(id) {
       const { error } = await client().from('transactions').delete().eq('id', id);
       if (error) throw error;
@@ -4655,11 +4666,11 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
        delete_asked_at on rows already there. */
     consents: { t: 'share_consents', keep: true,
       to: function(x, fid){ return { farm_id: fid, local_id: String(x.id), recipient: _t(x.recipient, 200),
-        record_set: { asker: _t(x.recipientId, 40), keys: (Array.isArray(x.records) ? x.records : []).map(function(k){ return String(k).slice(0, 40); }).slice(0, 20),
+        record_set: { asker: _t(x.recipientId, 40), gaps: _i(x.gaps) || 0, keys: (Array.isArray(x.records) ? x.records : []).map(function(k){ return String(k).slice(0, 40); }).slice(0, 20),
                       labels: (Array.isArray(x.labels) ? x.labels : []).map(function(k){ return String(k).slice(0, 120); }).slice(0, 20), year: _i(x.year), channel: _in(x.channel, ['download','email']) || 'download' },
         format: _in(x.format, ['pdf','csv','both']), preview_hash: /^[0-9a-f]{64}$/.test(String(x.hash || '')) ? String(x.hash) : null, sent_at: _ts(x.sentAt),
         sent_by: /^[0-9a-f-]{36}$/i.test(String(x.sentBy || '')) ? String(x.sentBy) : null, withdrawn_at: _ts(x.withdrawnAt), delete_asked_at: _ts(x.deleteAskedAt) }; },
-      from: function(r){ var rs = r.record_set || {}; return { id: r.local_id, recipient: r.recipient || '', recipientId: rs.asker || null, records: rs.keys || [], labels: rs.labels || [], year: rs.year || null, channel: rs.channel || 'download',
+      from: function(r){ var rs = r.record_set || {}; return { id: r.local_id, recipient: r.recipient || '', recipientId: rs.asker || null, records: rs.keys || [], gaps: rs.gaps || 0, labels: rs.labels || [], year: rs.year || null, channel: rs.channel || 'download',
         format: r.format, hash: r.preview_hash, sentAt: r.sent_at, sentBy: r.sent_by || null, withdrawnAt: r.withdrawn_at || null, deleteAskedAt: r.delete_asked_at || null }; },
       ok: function(x){ return x && /^[0-9a-f]{64}$/.test(String(x.hash || '')) && !!_ts(x.sentAt) && !!_t(x.recipient) && !!_in(x.format, ['pdf','csv','both']); } }
   };
@@ -4694,17 +4705,23 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       /* Phase 5: who's asking (the farmer's yes / not mine, added from the library, withdrawn, allowed again) */
       CAN_SUS_COL['sus_settings.asks'] ? { asks: (s.asks && s.asks.items && typeof s.asks.items === 'object' && Object.keys(s.asks.items).length) ? s.asks : null } : {},
       /* -439-sus6: the farm facts the owner's decisions ask for (lambing month, the store tick, the weeks start, the AN tick, the WFP soil answer) */
-      CAN_SUS_COL['sus_settings.farm_facts'] ? { farm_facts: { lambingMonth: (_i(s.lambingMonth) >= 1 && _i(s.lambingMonth) <= 12) ? _i(s.lambingMonth) : null, assumeEmptied: s.assumeEmptied === true,
+      CAN_SUS_COL['sus_settings.farm_facts'] ? { farm_facts: Object.assign(_gapFacts(s), { lambingMonth: (_i(s.lambingMonth) >= 1 && _i(s.lambingMonth) <= 12) ? _i(s.lambingMonth) : null, assumeEmptied: s.assumeEmptied === true,
         weeksFrom: /^\d{2}-\d{2}$/.test(String(s.weeksFrom || '')) ? s.weeksFrom : null, assumeAnMfg: s.assumeAnMfg === true, wfpSoil: _in(s.wfpSoil, ['yes','no']),
         /* -440: the new answers ride in the same jsonb (no new column): NVZ "not sure", the kind of a generic beef herd, the crust per store,
            whether the ewes come in to lamb, and the Red Tractor answer given in Crops */
         nvzAsk: _in(s.nvzAsk, ['unsure']), beefKind: _kinds(s.beefKind), storeCrust: _crusts(s.storeCrust), ewesIn: _in(s.ewesIn, ['yes','no']), soilAns: _in(s.soilAns, ['sandy','other']),
         /* -446 (web test P0-2): what else drains into the slurry store, the farmer's own figures */
-        washAsk: _in(s.washAsk, ['yes','no']), washM3Wk: _wnum(s.washM3Wk, 10000), yardM2: _wnum(s.yardM2, 1000000), lambsPerEwe: _wnum(s.lambsPerEwe, 4), rentedIn: _in(s.rentedIn, ['yes','no']), notCountHa: _wnum(s.notCountHa, 1000000), nvzSeen: (s.nvzSeen && /^[EWSN]$/.test(s.nvzSeen.n) && typeof s.nvzSeen.v === 'boolean') ? { n: s.nvzSeen.n, v: s.nvzSeen.v } : null } } : {}); }
+        washAsk: _in(s.washAsk, ['yes','no']), washM3Wk: _wnum(s.washM3Wk, 10000), yardM2: _wnum(s.yardM2, 1000000), lambsPerEwe: _wnum(s.lambsPerEwe, 4), rentedIn: _in(s.rentedIn, ['yes','no']), notCountHa: _wnum(s.notCountHa, 1000000), nvzSeen: (s.nvzSeen && /^[EWSN]$/.test(s.nvzSeen.n) && typeof s.nvzSeen.v === 'boolean') ? { n: s.nvzSeen.n, v: s.nvzSeen.v } : null }) } : {}); }
+  /* -483: "Finish your figures" answers, one flat key each so two devices never overwrite each other's:
+     gl:<bill> litres worked out from the £ (carbon only), gk:<bill> the kind of fuel, gu:<year> log or bills, gn:<what>:<year> none to add */
+  var _GAP = { gl: ['gapLitres', function(v){ var n = _wnum(v, 10000000); return n > 0 ? n : null; }], gk: ['gapKind', function(v){ return _in(v, ['gas_oil','diesel','petrol','kerosene','lpg','none']); }],
+               gu: ['fuelUse', function(v){ return _in(v, ['log','bills']); }], gn: ['gapNone', function(v){ return v ? true : null; }] };
+  function _gapFacts(s){ var o = {}; Object.keys(_GAP).forEach(function(p){ var m = s[_GAP[p][0]]; if(m && typeof m === 'object') Object.keys(m).slice(0, 2000).forEach(function(k){ var v = _GAP[p][1](m[k]); if(v != null) o[p + ':' + String(k).slice(0, 80)] = v; }); }); return o; }
+  function _gapFrom(ff, p){ if(!ff) return undefined; var o = {}; Object.keys(ff).forEach(function(k){ if(k.slice(0, 3) === p + ':'){ var v = _GAP[p][1](ff[k]); if(v != null) o[k.slice(3)] = v; } }); return o; }
   function _wnum(v, hi){ if (v === '' || v == null) return null; var x = Number(v); return isFinite(x) && x >= 0 && x <= hi ? x : null; }
   function _kinds(o){ var r = {}; if (o && typeof o === 'object') Object.keys(o).slice(0, 200).forEach(function(k){ var v = _in(o[k], ['suckler','store_cattle']); if (v) r[String(k).slice(0, 40)] = v; }); return Object.keys(r).length ? r : null; }
   function _crusts(o){ var r = {}; if (o && typeof o === 'object') Object.keys(o).slice(0, 200).forEach(function(k){ var v = _in(o[k], ['crust','none']); if (v) r[String(k).slice(0, 60)] = v; }); return Object.keys(r).length ? r : null; }
-  function _susSetFromDb(r){ return { rentedHa: _n(r.rented_ha), rentedAsk: r.rented_ask || null, rentedNote: r.rented_note || '', eweSize: r.ewe_size || null, sucklerSize: r.suckler_size || null,
+  function _susSetFromDb(r){ return { gapLitres: _gapFrom(r.farm_facts, 'gl'), gapKind: _gapFrom(r.farm_facts, 'gk'), fuelUse: _gapFrom(r.farm_facts, 'gu'), gapNone: _gapFrom(r.farm_facts, 'gn'), rentedHa: _n(r.rented_ha), rentedAsk: r.rented_ask || null, rentedNote: r.rented_note || '', eweSize: r.ewe_size || null, sucklerSize: r.suckler_size || null,
       dairyYield: r.dairy_yield_band || null, housing: r.housing || {}, awayAsk: r.away_ask || null, pigFeed: r.pig_feed || null,
       setup: r.setup_state || {}, lawSet: r.law_set || null, factorSet: r.factor_set || null, schemes: r.schemes || {}, nFields: r.n_fields || {},
       targets: r.targets || {}, targetsReviewedAt: _d(r.targets_reviewed_at), baselineYear: _i(r.baseline_year), asks: Object.prototype.hasOwnProperty.call(r, 'asks') ? (r.asks || {}) : undefined,

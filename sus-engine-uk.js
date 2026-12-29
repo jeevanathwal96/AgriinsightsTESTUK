@@ -2064,7 +2064,7 @@
             var band = g === 'cow' && hg === 'sucklers' && !(wKg > 0) ? so.size : null;
             if (!(wKg > 0) && band === 'gt500') { wKg = 500; tag('suckler cow weight: you said over 500 kg, so 500 kg, the least your answer allows; type the weight for a closer figure'); ask('weight:' + hg); }
             else if (!(wKg > 0) && band === 'le500') { wKg = F(wId); idsM[wId] = 1; tag('suckler cow weight: you said 500 kg or less, so the IPCC default weight for Western Europe (405 kg), which is inside your answer'); }
-            else if (!(wKg > 0)) { wKg = F(wId); idsM[wId] = 1; tag((g === 'cow' && hg === 'sucklers' ? 'suckler cow weight not answered' : 'cattle weight not answered (' + ({ sucklers: 'suckler cows and bulls', dairy: 'dairy cows', followers: 'young and finishing cattle' }[hg] || hg) + ')') + ', so the IPCC default weight for Western Europe (' + (dairyCow ? 600 : 405) + ' kg)'); ask('weight:' + hg); }
+            else if (!(wKg > 0)) { wKg = F(wId); idsM[wId] = 1; tag((g === 'cow' && hg === 'sucklers' ? 'suckler cow weight not answered' : g === 'bull' && hg === 'sucklers' ? 'breeding bull weight not answered' : 'cattle weight not answered (' + ({ sucklers: 'suckler cows and bulls', dairy: 'dairy cows', followers: 'young and finishing cattle' }[hg] || hg) + ')') + ', so the IPCC default weight for Western Europe (' + (dairyCow ? 600 : 405) + ' kg)'); ask('weight:' + hg); }
             var vsId = dairyCow ? 'ipcc.vs.dairy' : 'ipcc.vs.other_cattle', vs = (LV.groups[g] || 0) * wKg / 1000 * F(vsId) * yearDays(y) * (1 - gz[g]) * w, mcf = F(s0.mcf);
             vsTot += vs; ch4Tot += vs * mcf / 1000; idsM[vsId] = 1; idsM[s0.mcf] = 1;
           });

@@ -51,27 +51,39 @@
     if (/red diesel|gas ?oil/.test(d)) return ['gas_oil', false]; if (/diesel/.test(d)) return ['gas_oil', true];
     if (/\bpetrol\b|unleaded/.test(d)) return ['petrol', false]; return null; }
   function litres(t) { var u = String(t.unit || '').trim(); if (!(Number(t.qty) > 0)) return null; if (/^(l|litre|litres|liter|liters)$/i.test(u)) return Number(t.qty); if (/^(m3|cubic)/i.test(u)) return Number(t.qty) * 1000; return null; }
-  function healthInputs(c0) {
-    var ap = A(), out = { fert: {}, lime: {}, fuel: {}, fuelLog: {}, elec: {}, feed: {}, solar: {}, water: null, hab: [], set: {} }; if (!ap) return out;
+  function healthInputs(t0) {
+    var ap = A(), GP = W.susGaps, st0 = ap ? ap.set() : {}, out = { gaps: {}, fertGbp: {}, feedGbp: {}, fuelUse: st0.fuelUse || {}, gapNone: st0.gapNone || {}, fert: {}, lime: {}, fuel: {}, fuelLog: {}, elec: {}, feed: {}, solar: {}, water: null, hab: [], set: {} }; if (!ap) return out;
     var lands = {}; ap.landsAll().forEach(function (l) { lands[String(l.id)] = l; });
     ((W.ST_CROP && W.ST_CROP.inputs) || []).forEach(function (x) {
       if (!x || x.kind !== 'fertiliser' || x.removed || !/^\d{4}-\d{2}-\d{2}/.test(String(x.date || '')) || x.applied === false) return;
       var y = String(x.date).slice(0, 4), l = lands[String(x.land)] || null, ha = num(x.areaHa) || (l ? num(l.area) : null), lk = limeKind(x.product);
       if (lk) { var q = num(x.qty), u = x.qtyUnit, t = u === 't/ha' && ha > 0 ? q * ha : u === 't' ? q : u === 'kg/ha' && ha > 0 ? q * ha / 1000 : u === 'kg' ? q / 1000 : null;
-        (out.lime[y] = out.lime[y] || []).push({ id: x.id, date: x.date, product: x.product, tonnes: t, kind: lk, field: l ? l.name : '' }); return; }
+        (out.lime[y] = out.lime[y] || []).push({ id: x.id, date: x.date, product: x.product, tonnes: t, qty: q, qtyUnit: u, ha: ha, kind: lk, field: l ? l.name : '' }); return; }
       if (x.organicKind) return;
       var r = EN().inputN({ applied: x.applied, n_pct: x.nPct, qty: x.qty, qty_unit: x.qtyUnit, area_ha: ha, kg_per_l: null }, FAC());
-      (out.fert[y] = out.fert[y] || []).push({ id: x.id, date: x.date, product: x.product, field: l ? l.name : '', ha: ha, kgN: r && r.kgN != null ? r.kgN : null, form: fertForm(x), why: r && r.refused ? r.refused : null });
+      (out.fert[y] = out.fert[y] || []).push({ id: x.id, date: x.date, product: x.product, field: l ? l.name : '', ha: ha, nPct: num(x.nPct), qty: num(x.qty), qtyUnit: x.qtyUnit || null, kgN: r && r.kgN != null ? r.kgN : null, form: fertForm(x), why: r && r.refused ? r.refused : null });
     });
+    /* -486: bills with something missing are listed for the years healthCompute reads (this one, the last and the baseline), not the whole
+       ledger: with 4,000 old fuel bills without litres the longer list cost every save 0.2 s */
+    var Y0 = +String(t0 || '').slice(0, 4), gapY = function (y) { return !!GP && (!Y0 || +y === Y0 || +y === Y0 - 1 || +y === num(st0.baselineYear)); };
     ((W.ST && W.ST.txns) || []).forEach(function (t) {
       if (!t || t.type !== 'expense') return; var d = txnIso(t.date); if (!d) return; var y = d.slice(0, 4), cat = String(t.cat || '');
-      if (cat === 'Fuel & Oil') { var fk = fuelKind(t.desc), l = litres(t); if (fk && l) (out.fuel[y] = out.fuel[y] || []).push({ date: d, desc: String(t.desc || '').slice(0, 80), litres: l, fuel: fk[0], assumed: fk[1], amt: Number(t.amt) || 0 }); }
+      var amt0 = Number(t.amt) || 0;
+      if (cat === 'Fuel & Oil') {
+        /* -483 (D1, D2): a bill with no litres, or no word for the fuel, was left out without a word. It is a gap now; a refund and oils are not fuel used. */
+        var kd = GP ? GP.look(st0.gapKind, t) : null, fk = kd && kd !== 'none' ? [kd, false] : fuelKind(t.desc), l = litres(t), gl = !l && GP ? GP.look(st0.gapLitres, t) : null, ds = String(t.desc || '').slice(0, 80);
+        if (kd === 'none' || (GP && !fk && GP.notFuel(t.desc))) return;
+        if (fk && (l || gl)) (out.fuel[y] = out.fuel[y] || []).push(Object.assign({ date: d, desc: ds, litres: l || gl, fuel: fk[0], assumed: fk[1], amt: amt0 }, l ? {} : { est: true, key: GP.billKeys(t)[0] }));
+        else if (gapY(y) && amt0 > 0) (out.gaps[y] = out.gaps[y] || []).push({ area: 'fuel', key: GP.billKeys(t)[0], date: d, desc: ds, amt: amt0, fuel: fk ? fk[0] : null, litres: l || null, needLitres: !l, needKind: !fk });
+      }
       else if (cat === 'Electricity') { var kw = /^kwh$/i.test(String(t.unit || '').trim()) && Number(t.qty) > 0 ? Number(t.qty) : null;
-        (out.elec[y] = out.elec[y] || []).push({ date: d, desc: String(t.desc || '').slice(0, 80), amt: Number(t.amt) || 0, kwh: kw }); }
-      else if (cat === 'Animal Feed') { var u = String(t.unit || '').toLowerCase(), q = Number(t.qty), tn = q > 0 ? (/^(t|tonne|tonnes|ton)$/.test(u) ? q : /^kg$/.test(u) ? q / 1000 : null) : null;
+        (out.elec[y] = out.elec[y] || []).push({ date: d, desc: String(t.desc || '').slice(0, 80), amt: amt0, kwh: kw });
+        if (gapY(y) && !kw && amt0 > 0) (out.gaps[y] = out.gaps[y] || []).push({ area: 'elec', key: GP.billKeys(t)[0], date: d, desc: String(t.desc || '').slice(0, 80), amt: amt0 }); }
+      else if (/^fertili[sz]er/i.test(cat)) out.fertGbp[y] = (out.fertGbp[y] || 0) + amt0;
+      else if (cat === 'Animal Feed') { out.feedGbp[y] = (out.feedGbp[y] || 0) + (Number(t.amt) || 0); var u = String(t.unit || '').toLowerCase(), q = Number(t.qty), tn = q > 0 ? (/^(t|tonne|tonnes|ton)$/.test(u) ? q : /^kg$/.test(u) ? q / 1000 : null) : null;
         if (tn) (out.feed[y] = out.feed[y] || []).push({ date: d, desc: String(t.desc || '').slice(0, 80), tonnes: tn, kind: /soya/i.test(t.desc || '') ? 'soya' : 'compound', amt: Number(t.amt) || 0 }); }
     });
-    ((W.ST_FUEL && W.ST_FUEL.issues) || []).forEach(function (i) { if (!i || !(Number(i.litres) > 0) || !/^\d{4}/.test(String(i.date || ''))) return; var y = String(i.date).slice(0, 4); out.fuelLog[y] = (out.fuelLog[y] || 0) + Number(i.litres); });
+    ((W.ST_FUEL && W.ST_FUEL.issues) || []).forEach(function (i) { if (!i || !(Number(i.litres) > 0) || !/^\d{4}/.test(String(i.date || ''))) return; var y = String(i.date).slice(0, 4); out.fuelLog[y] = (out.fuelLog[y] || 0) + Number(i.litres); (out.fuelLogRows = out.fuelLogRows || []).push([String(i.date), Number(i.litres)]); });
     var s = ap.S(); (s ? s.solar : []).forEach(function (r) { if (!r || !/^\d{4}(-\d{2})?$/.test(String(r.period || ''))) return; var y = r.period.slice(0, 4);
       (out.solar[y] = out.solar[y] || []).push({ id: r.id, period: r.period, gen: num(r.genKwh) || 0, exp: num(r.expKwh) || 0 }); });
     var cc = W.ST_CROP && W.ST_CROP.compliance;
@@ -100,8 +112,12 @@
   function yearFp(c, P, y) {
     var E = EN(), L = LAW(), F = FAC(), inp = c.inputs, fert = (P.fert[y] || []), lime = (P.lime[y] || []), fuel = (P.fuel[y] || []), elec = (P.elec[y] || []), feed = (P.feed[y] || []);
     var fuelRows = fuel.map(function (f) { return { litres: f.litres, fuel: f.fuel, assumed: f.assumed, from: 'bills' }; }), fuelFrom = fuel.length ? 'bills' : null;
-    if (!fuel.length && P.fuelLog[y] > 0) { fuelRows = [{ litres: P.fuelLog[y], fuel: 'gas_oil', assumed: true, from: 'log' }]; fuelFrom = 'log'; }
-    var kwh = 0, noK = 0, gbpE = 0; elec.forEach(function (b) { if (b.kwh > 0) kwh += b.kwh; else noK++; gbpE += b.amt; });
+    /* -483 (D3, owner pick Q3 a): the log and the bills are never added. While bills are missing litres and the log holds more, the farmer
+       says which counts; until then the log does, so one filled bill never replaces a whole year's log. Heating oil, petrol and LPG stay from bills. */
+    var log = P.fuelLog[y] || 0, isD = function (f) { return f === 'gas_oil' || f === 'diesel'; }, billed = 0; fuel.forEach(function (f) { if (isD(f.fuel)) billed += f.litres; });
+    var open = (P.gaps[y] || []).some(function (g) { return g.area === 'fuel' && (g.needKind || isD(g.fuel)); }), use = P.fuelUse[y] || null, logAsk = !use && open && log > billed * 1.1 && !W.SUS_GAPS_OFF;
+    if (log > 0 && (use === 'log' || logAsk || (!fuel.length && use !== 'bills'))) { fuelRows = fuelRows.filter(function (f) { return !isD(f.fuel); }).concat([{ litres: log, fuel: 'gas_oil', assumed: true, from: 'log' }]); fuelFrom = 'log'; }
+    var kwh = 0, noK = 0, gbpE = 0; elec.forEach(function (b) { if (b.kwh > 0) kwh += b.kwh; else if (b.amt > 0 || !W.susGaps) noK++;   /* -483: a refund is not a bill without its kWh */ gbpE += b.amt; });
     var so = solarFor(P.solar[y]);
     var fp = E.footprint({ nation: c.nation, year: y, today: c.today, method: null, rainMm: inp.rainNormal || null, assume: inp.assume || {},
       stock: { herds: inp.herds, animals: inp.animals, moves: inp.moves, batches: inp.batches, counts: inp.counts, opts: inp.opts, housing: inp.housing },
@@ -109,16 +125,32 @@
       fuel: fuelRows, electricity: { kwh: kwh, bills: elec.length, billsNoKwh: noK }, solar: so || {}, lime: lime.filter(function (r) { return r.tonnes > 0; }).map(function (r) { return { tonnes: r.tonnes, kind: r.kind }; }),
       feed: feed.map(function (f) { return { tonnes: f.tonnes, kind: f.kind, label: f.desc }; }) }, L, F);
     var fertMissing = fert.filter(function (r) { return !(r.kgN >= 0) || r.kgN === null; }).length, limeMissing = lime.filter(function (r) { return !(r.tonnes > 0); }).length;
-    if (fertMissing) fp.missing.push('fertiliser: ' + pl(fertMissing, 'record') + ' without N% or an amount');
-    if (limeMissing) fp.missing.push('lime: ' + pl(limeMissing, 'record') + ' without the tonnes');
+    if (fertMissing && !W.susGaps) fp.missing.push('fertiliser: ' + pl(fertMissing, 'record') + ' without N% or an amount');
+    if (limeMissing && !W.susGaps) fp.missing.push('lime: ' + pl(limeMissing, 'record') + ' without the tonnes');
     if (so && so.both) fp.estimates.push('solar: a whole-year figure and monthly figures both typed, so the whole-year one is used');
-    if (fuelFrom === 'log') fp.estimates.push('fuel from the litres issued in the fuel log (no litres on the fuel bills)');
+    if (fuelFrom === 'log') fp.estimates.push('fuel from the litres issued in the fuel log (' + (billed ? 'not the diesel bills' : 'no litres on the fuel bills') + ')');
+    var estF = fuelFrom === 'log' ? fuel.filter(function (f) { return f.est && !isD(f.fuel); }) : fuel.filter(function (f) { return f.est; });
+    if (estF.length) { fp.estimates.push('fuel: litres worked out from the £ on ' + pl(estF.length, 'bill'));
+      estF.forEach(function (f) { var s = isD(f.fuel) ? 'Diesel' : 'Other fuel'; fp.srcStatus[s] = 'estimate'; fp.rows.forEach(function (r) { if (r.src === s) r.estimate = true; }); }); }
+    /* bought feed: the £ Money holds, said once, instead of a line a bill */
+    var fdG = P.feedGbp[y] || 0; if (W.susGaps && fdG > 0 && !fp.src['Bought feed']) fp.notCounted = fp.notCounted.filter(function (n) { return !/no checked factor yet$/.test(n); }).concat([gbp(fdG) + ' of bought feed: no checked carbon figure for it yet']);
     var ha = c.grossHa || c.holdingHa || null, fN = 0; fert.forEach(function (r) { if (r.kgN > 0) fN += r.kgN; });
     /* -440 (UX-33): organic manure spread in the year (the NVZ record rows: Crops inputs and Livestock spreading), so the one N headline includes it */
     var oN = 0; ((c.n && c.n.rec && c.n.rec.rows) || []).forEach(function (r) { if (r && /organic/i.test(String(r.type || '')) && String(r.date || '').slice(0, 4) === String(y) && r.kgN > 0) oN += r.kgN; });
     var any = fert.length || lime.length || fuel.length || elec.length || feed.length || (P.fuelLog[y] > 0) || (so && so.generatedKwh > 0);
-    return { fp: fp, y: y, perHa: ha && fp.total ? fp.total / ha : null, ha: ha, fert: fert, lime: lime, fuel: fuel, fuelFrom: fuelFrom, fuelLog: P.fuelLog[y] || 0, elec: elec, elecGbp: gbpE, elecNoKwh: noK, feed: feed, solar: so,
+    var out = { fp: fp, y: y, perHa: ha && fp.total ? fp.total / ha : null, ha: ha, fert: fert, lime: lime, fuel: fuel, fuelRows: fuelRows, fuelFrom: fuelFrom, logAsk: logAsk, dieselBilled: billed, fuelLog: log, elec: elec, elecGbp: gbpE, elecNoKwh: noK, feed: feed, solar: so,
              nHa: P.farmedHa > 0 && fN > 0 ? fN / P.farmedHa : (fN > 0 ? null : 0), fN: fN, oN: oN, allHa: P.farmedHa > 0 && (fN + oN) > 0 ? (fN + oN) / P.farmedHa : null, hasRecords: !!(any || oN) };
+    /* -483: one list of what is missing; the sentences come from it */
+    out.gaps = []; if (W.susGaps && !W.SUS_GAPS_OFF) { out.gaps = W.susGaps.yearGaps(P, y, out, c.today); fp.missing = fp.missing.filter(function (m) { return !/^(fuel|electricity):/.test(m); }).concat(out.gaps.map(function (g) { return g.area.toLowerCase() + ': ' + g.words; })); }
+    return out;
+  }
+  function sameTime(c, P, Y) {
+    var y = Y - 1, md = c.today.slice(5), Q = Object.assign({}, P), upTo = function (x) { return String(x.date || '').slice(5, 10) <= md; };
+    ['fert', 'lime', 'fuel', 'elec', 'feed', 'gaps'].forEach(function (k) { Q[k] = Object.assign({}, P[k]); if (Q[k][y]) Q[k][y] = Q[k][y].filter(upTo); });
+    var lg = 0; (P.fuelLogRows || []).forEach(function (r) { if (r[0].slice(0, 4) === String(y) && r[0].slice(5, 10) <= md) lg += r[1]; }); Q.fuelLog = Object.assign({}, P.fuelLog); Q.fuelLog[y] = lg;
+    var mo = (P.solar[Y] || []).filter(function (r) { return r.period.length === 7; }).map(function (r) { return r.period.slice(5); });   /* the months read this year, no others */
+    Q.solar = Object.assign({}, P.solar); Q.solar[y] = (P.solar[y] || []).filter(function (r) { return r.period.length === 7 && mo.indexOf(r.period.slice(5)) >= 0; });
+    var R = yearFp(c, Q, y); return R.hasRecords ? R : { fp: { total: null, src: {}, energy: {} } };
   }
   function healthCompute(c) {
     if (!on() || !EN() || !LAW() || !FAC() || !c || !c.inputs || !c.inputs.p4) return null;
@@ -128,6 +160,18 @@
     var want = [Y, Y - 1]; var by = num(P.set.baselineYear); if (by && by < Y && want.indexOf(by) < 0) want.push(by);
     want.forEach(function (y) { out.years[y] = yearFp(c, P, y); });
     out.firstYear = !out.years[Y - 1].hasRecords;
+    /* -483: a year still running was compared with the whole of last year, so on 1 March it read about 70% lower. Last year is now cut to
+       the same day: bills, fuel log, fertiliser, lime, feed and solar months. Livestock is a whole year's figure on both sides already. */
+    out.same = !out.firstYear && c.today < Y + '-12-31' ? sameTime(c, P, Y) : null;
+    out.prev = function (k) { var R = out.same; if (!R) return out.val(k, Y - 1);
+      return k === 'carbon' ? (R.fp.total > 0 ? R.fp.total : null) : k === 'carbonHa' ? R.perHa : k === 'nHa' ? R.nHa || null : k === 'grid' ? R.fp.energy.gridKwh || null : k === 'solar' ? (R.fp.energy.solarShare != null ? R.fp.energy.solarShare * 100 : null) : out.val(k, Y - 1); };
+    /* -483 release 2 (F1): until 1 March, or until the new year has fuel and fertiliser records, the page and the packs open on the
+       last full year: on 1 January they opened on a year with nothing in it. Water keeps its licence year. */
+    out.early = c.today < Y + '-03-01'; var R0 = out.years[Y];
+    out.view = out.early && !out.firstYear && !((R0.fuel.length || R0.fuelLog > 0) && R0.fert.length) ? Y - 1 : Y;
+    /* -483 (D6): a figure with records missing is not compared with another year, or judged against a target */
+    var AR = { carbon: ['Fuel', 'Electricity', 'Fertiliser', 'Lime'], carbonHa: ['Fuel', 'Electricity', 'Fertiliser', 'Lime'], nHa: ['Fertiliser'], grid: ['Electricity'], solar: ['Electricity'] };
+    out.hold = function (k, y) { var R = out.years[y], a = AR[k]; return !!(R && a && R.gaps.some(function (g) { return g.holds && a.indexOf(g.area) >= 0; })); };
     var Wt = P.water; out.water = {};
     var wys = (typeof W.cropWaterYearStart === 'function' ? W.cropWaterYearStart() : '04-01');   /* -473 (S1): "this year" is the licence year running today */
     want.forEach(function (y) { out.water[y] = Wt ? E.waterUse({ readings: Wt.readings, year: y - (c.today.slice(5) < wys ? 1 : 0), yearStart: wys, authorisedM3: Wt.authorised, nation: c.nation }, LAW()) : null; });
@@ -162,18 +206,19 @@
       out.years[y].recalc = rc[y] || null;
     });
     /* targets */
-    var T = P.set.targets || {}, items = T.items || {};
+    var T = P.set.targets || {}, items = T.items || {}, b0 = num(P.set.baselineYear);
     out.targets = Object.keys(METRICS).filter(function (k) { return items[k] && num(items[k].v) !== null; }).map(function (k) {
       var t = items[k], m = METRICS[k], b = num(P.set.baselineYear), base = k === 'habitat' ? num(t.base) : (b ? out.val(k, b) : null);
       return { k: k, n: m.n, t: t, p: E.targetProgress({ unit: m.u, dp: m.dp, lowerIsBetter: m.low, base: base, baseYear: k === 'habitat' ? (t.baseYear || b) : b, now: out.val(k, Y), nowYear: Y, target: num(t.v), byYear: num(t.by), partYear: c.today < Y + '-12-31', cumulative: k === 'carbon' || k === 'carbonHa' || k === 'nHa' || k === 'grid' || k === 'water' }) };
     });
+    out.targets.forEach(function (x) { var hy = out.hold(x.k, Y) ? Y : b0 && b0 <= Y && out.hold(x.k, b0) ? b0 : null; if (hy) x.p = Object.assign({}, x.p, { status: 'nodata', word: 'Waiting for records', words: 'Records are missing for ' + hy + ', so progress isn’t judged yet. Fill them under Overview.', changePct: null }); });
     out.reviewBy = T.reviewBy || null; out.reviewedAt = P.set.reviewedAt || null; out.baselineYear = num(P.set.baselineYear);
     out.reviewDue = !!(out.reviewBy && out.reviewBy <= c.today);
     /* rows for sus_results (persisted by sus-page-uk.js with the factor set; last year never overwritten across sets) */
     var rows = [], R = out.years[Y], RL = out.years[Y - 1], fs = out.setFull, cut = function (o) { var s = JSON.stringify(o); return s.length > 200 ? s.slice(0, 200) : s; };
     var srcTxt = function (fp) { var o = {}; Object.keys(fp.src).forEach(function (s) { o[s] = Math.round(fp.src[s] * 10) / 10; }); return cut(o); };
     var fst = function (fp) { return fp.total ? (Object.keys(fp.srcStatus).some(function (s) { return fp.srcStatus[s] === 'estimate'; }) ? 'estimate' : 'verified') : 'missing'; };
-    rows.push({ m: 'footprint_t', v: R.fp.total || null, t: srcTxt(R.fp), st: fst(R.fp), p: Y, set: fs });
+    rows.push({ m: 'footprint_t', v: R.fp.total || null, t: srcTxt(R.fp), st: R.gaps.some(function (g) { return g.holds; }) && R.fp.total ? 'estimate' : fst(R.fp), p: Y, set: fs });
     rows.push({ m: 'footprint_t_ha', v: R.perHa, t: null, st: null, p: Y, set: fs });
     rows.push({ m: 'electricity_kwh', v: R.fp.energy.gridKwh || null, t: R.elecNoKwh ? R.elecNoKwh + ' bills without kWh' : null, st: R.elecNoKwh ? 'missing' : null, p: Y, set: fs });
     rows.push({ m: 'solar_share', v: R.fp.energy.solarShare, t: R.solar ? cut({ gen: R.solar.generatedKwh, exp: R.solar.exportedKwh }) : null, st: null, p: Y, set: fs });
@@ -190,7 +235,7 @@
   var TABS = [['ov', 'Overview'], ['c', 'Carbon'], ['e', 'Energy'], ['w', 'Water'], ['na', 'Nature'], ['t', 'Targets'], ['ask', 'Who’s asking'], ['jobs', 'Jobs and sources']];   /* Phase 5: Who's asking (sus-asks-uk.js) */
   function wrap(c, phase1) {
     var H = c && c.h; if (!H) return phase1;
-    var Y = _ui.year && H.years[_ui.year] ? _ui.year : H.Y;
+    var Y = _ui.year && H.years[_ui.year] ? _ui.year : _ui.tab === 'w' ? H.Y : H.view; rainStart(H);
     var tabs = '<div class="sus-seg sus-tabs" role="tablist" aria-label="Sustainability">' + TABS.map(function (t) { var o = _ui.tab === t[0]; return '<button type="button" role="tab" data-sh="tab" data-v="' + t[0] + '" class="' + (o ? 'on' : '') + '" aria-selected="' + o + '">' + e(t[1]) + '</button>'; }).join('') + '</div>';
     var body = '';
     if (_ui.tab === 'ov') body = overview(c, H, Y, phase1.tiles);
@@ -209,7 +254,7 @@
   function setupDone() { try { var st = A().set().setup || {}; return !!st.finishedAt; } catch (er) { return true; } }
   function setLine(H) { var M = H.method; return 'Factor set ' + H.set + ' (DESNZ 2026, IPCC 2019 Refinement, UK GHG inventory 2026). Nitrous oxide method: ' + (M ? M.label + (M.status === 'confirmed' ? '' : ', not decided yet') : 'none') + '.'; }
   function yearBar(H, Y) {
-    var ys = H.firstYear ? [H.Y] : [H.Y - 1, H.Y], seg = '<div class="sus-seg sus-yseg" role="group" aria-label="Year">' + ys.map(function (y) { var o = y === Y; return '<button type="button" data-sh="year" data-v="' + y + '" class="' + (o ? 'on' : '') + '" aria-pressed="' + o + '">' + y + '</button>'; }).join('') + '</div>', note = '';
+    var ys = H.firstYear ? [H.Y] : [H.Y - 1, H.Y], seg = '<div class="sus-seg sus-yseg" role="group" aria-label="Year">' + ys.map(function (y) { var o = y === Y; return '<button type="button" data-sh="year" data-v="' + y + '" class="' + (o ? 'on' : '') + '" aria-pressed="' + o + '">' + y + (y === H.Y && H.early ? ' so far' : '') + '</button>'; }).join('') + '</div>', note = '';
     /* -440 (UX-23): the factor-set line lives in Jobs and sources, not on every tab */
     if (Y !== H.Y) {
       var s = H.stored[Y], rc = H.years[Y].recalc;
@@ -239,6 +284,7 @@
     return out;
   }
   function missCard(c, H, Y) {
+    if (W.susGaps && !W.SUS_GAPS_OFF) return setupDone() ? W.susGaps.card(c, H, Y) : '';
     var m = missingFor(c, H, Y); if (!m.length || !setupDone()) return '';
     return '<div class="sus-card sus-miss"><b>Still to add for ' + Y + '</b><ul class="sus-ul">' + m.map(function (x) { return '<li>' + (x[0] ? '<b>' + e(x[0]) + '.</b> ' : '') + e(x[1]) + '.</li>'; }).join('') + '</ul></div>';
   }
@@ -272,20 +318,39 @@
     if (open.length || lg.length) h += '<button class="sus-lnk" data-sh="tab" data-v="jobs">See all the jobs</button>';
     return h + '</div>';
   }
-  function cmp(H, k, Y, fmt) { if (H.firstYear || Y !== H.Y || ((k === 'carbon' || k === 'carbonHa') && H.stored[Y - 1])) return null; var a = H.val(k, Y), b = H.val(k, Y - 1); if (a == null || b == null || !b) return null; var p = Math.round((a - b) / Math.abs(b) * 100); return p === 0 ? 'the same as ' + (Y - 1) : (p > 0 ? '+' : '') + p + '% on ' + (Y - 1); }
+  function ago(H, Y) { return H.same ? 'this time last year' : String(Y - 1); }
+  function cmp(H, k, Y, fmt) { if (H.hold(k, Y) || H.hold(k, Y - 1) || H.firstYear || Y !== H.Y || ((k === 'carbon' || k === 'carbonHa') && H.stored[Y - 1])) return null; var a = H.val(k, Y), b = H.prev(k), on = H.same ? 'this time in ' + (Y - 1) : Y - 1; if (a == null || b == null || !b) return null; var p = Math.round((a - b) / Math.abs(b) * 100); return p === 0 ? 'the same as ' + on : (p > 0 ? '+' : '') + p + '% on ' + on; }
   function better(k, a, b) { var lo = METRICS[k] ? METRICS[k].low : true; return lo ? a <= b : a >= b; }
+  /* -483 release 2 (F2): the fertiliser line needs the farm's rainfall average (IPCC wet or dry climate), which only the Rainfall page
+     asked for, so carbon read one figure before that page was opened and another after. Sustainability asks for it now and shows no
+     carbon figure until it lands or 8 seconds pass; without it the UK average is used and the workings say so. */
+  var _rw = { state: null };
+  function rainKnown() { try { return !!(W.rnNormalMonthly && W.rnNormalMonthly()); } catch (er) { return true; } }
+  function rainStart(H) {
+    if (_rw.state || rainKnown() || typeof W.rnNormalReady !== 'function' || typeof W.rnHas !== 'function' || !W.rnHas() || navigator.onLine === false) return;
+    if (!Object.keys(H.years).some(function (y) { return H.years[y].fert.length; })) return;
+    var done = function () { var was = _rw.state; _rw.state = 'done'; try { if (was === 'wait' || rainKnown()) { W.susRedraw(); if (W._susAsks && W._susAsks.redraw) W._susAsks.redraw(); } } catch (er) {} };
+    /* the app may be reading it already (its own check at start-up): wait for that one. It is asked for at most twice an hour. */
+    var tr = W.ST_RAIN && W.ST_RAIN.sat && W.ST_RAIN.sat.histTried, asked = tr && Date.now() - Date.parse(tr) < 30 * 60000;
+    if (asked && !W.RN_SYNCING) return;
+    _rw.state = 'wait'; setTimeout(function () { if (_rw.state === 'wait') done(); }, 8000);
+    if (asked) { (function look() { if (_rw.state !== 'wait') return; if (rainKnown() || !W.RN_SYNCING) done(); else setTimeout(look, 300); })(); return; }
+    try { W.rnNormalReady().then(done, done); } catch (er) { done(); }
+  }
+  function rainWaiting() { return _rw.state === 'wait' && !rainKnown(); }
   function tiles(c, H, Y) {
     var R = H.years[Y], fp = R.fp, out = [], tgt = function (k) { var t = H.targets.filter(function (x) { return x.k === k; })[0]; return t ? ' Target: ' + t.p.word.toLowerCase() + '.' : ''; };
     /* 1. carbon */
     var big = Object.keys(fp.src).sort(function (a, b) { return fp.src[b] - fp.src[a]; })[0], hasEst = Object.keys(fp.srcStatus).some(function (s) { return fp.srcStatus[s] === 'estimate'; });
-    var ch = cmp(H, 'carbon', Y), old = H.stored[Y];
-    if (old) out.push({ k: 'c', n: 'Carbon', big: N(old.value) + ' t CO₂e', st: ['a', 'Earlier factor set'], line: 'Worked out with ' + old.set + '. Recalculate it with this year’s set to compare like for like.', work: function () { return carbonWork(c, H, Y); } });
-    else out.push({ k: 'c', n: 'Carbon', big: fp.total > 0 ? N(fp.total) + ' t CO₂e' : 'Not worked out yet', st: fp.total > 0 ? (hasEst ? ['a', 'Includes estimates'] : ['g', 'From your records']) : ['n', 'Missing'],
-      line: fp.total > 0 ? 'Whole farm' + (R.perHa ? ', ' + N(R.perHa, 1) + ' t per hectare' + (!(Number((window.ST || {}).farmHa) > 0) ? ' (no farm size in Settings yet, so over the rented land only)' : '') : '') + '. Biggest: ' + big.toLowerCase() + ' (' + Math.round(fp.src[big] / fp.total * 100) + '%).' + (ch ? ' ' + ch + '.' : '') + tgt('carbon') : 'Add fertiliser, fuel, power or stock and it appears here.', work: function () { return carbonWork(c, H, Y); } });
+    var ch = cmp(H, 'carbon', Y), old = H.stored[Y], hc = H.hold('carbon', Y), hp = !hc && !H.firstYear && Y === H.Y && H.hold('carbon', Y - 1);
+    if (rainWaiting()) out.push({ k: 'c', n: 'Carbon', big: 'Working it out…', st: ['n', 'Reading your rainfall average'], line: 'Rain changes how much of the fertiliser turns into gas.', work: function () { return '<p class="sus-mini">One moment: reading your rainfall average.</p>'; } });
+    else if (old) out.push({ k: 'c', n: 'Carbon', big: N(old.value) + ' t CO₂e', st: ['a', 'Earlier factor set'], line: 'Worked out with ' + old.set + '. Recalculate it with this year’s set to compare like for like.', work: function () { return carbonWork(c, H, Y); } });
+    else out.push({ k: 'c', n: 'Carbon', big: fp.total > 0 ? (hc ? 'At least ' : '') + N(fp.total) + ' t CO₂e' : 'Not worked out yet', st: hc && fp.total > 0 ? ['a', 'Records missing'] : fp.total > 0 ? (hasEst ? ['a', 'Includes estimates'] : ['g', 'From your records']) : ['n', 'Missing'],
+      line: fp.total > 0 ? 'Whole farm' + (R.perHa ? ', ' + N(R.perHa, 1) + ' t per hectare' + (!(Number((window.ST || {}).farmHa) > 0) ? ' (no farm size in Settings yet, so over the rented land only)' : '') : '') + '. Biggest: ' + big.toLowerCase() + ' (' + Math.round(fp.src[big] / fp.total * 100) + '%).' + (hc && !H.firstYear && Y === H.Y ? ' Not compared with ' + (Y - 1) + ' until the missing records are in.' : hp ? ' Not compared with ' + (Y - 1) + ': records are missing for that year.' : ch ? ' ' + ch + '.' : '') + tgt('carbon') : 'Add fertiliser, fuel, power or stock and it appears here.', work: function () { return carbonWork(c, H, Y); } });
     /* 2. nitrogen */
     /* -440 (UX-33): one N headline with the manure in it: fertiliser and organic manure, per hectare farmed */
     var nh = R.nHa, chN = cmp(H, 'nHa', Y), allH = R.allHa, fa = c.inputs.p4.farmedHa;
-    out.push({ k: 'n', n: 'Nitrogen', big: allH ? N(allH) + ' kg N per ha' : (R.fert.length ? 'N missing on records' : 'Nothing spread on fields yet'), st: allH ? (chN && !R.oN ? (Math.round(H.val('nHa', Y)) === Math.round(H.val('nHa', Y - 1)) ? ['g', 'Same as ' + (Y - 1)] : better('nHa', H.val('nHa', Y), H.val('nHa', Y - 1)) ? ['g', 'Lower than ' + (Y - 1)] : ['a', 'Higher than ' + (Y - 1)]) : ['g', 'From Crops']) : ['n', 'Not started'],
+    out.push({ k: 'n', n: 'Nitrogen', big: allH ? N(allH) + ' kg N per ha' : (R.fert.length ? 'N missing on records' : 'Nothing spread on fields yet'), st: allH ? (chN && !R.oN ? (Math.round(H.val('nHa', Y)) === Math.round(H.prev('nHa')) ? ['g', 'Same as ' + ago(H, Y)] : better('nHa', H.val('nHa', Y), H.prev('nHa')) ? ['g', 'Lower than ' + ago(H, Y)] : ['a', 'Higher than ' + ago(H, Y)]) : ['g', 'From Crops']) : ['n', 'Not started'],
       line: allH ? N(R.fN) + ' kg of N from fertiliser' + (R.oN ? ' and ' + N(R.oN) + ' kg from organic manure' : '') + ' over ' + N(fa, 1) + ' ha farmed.' + (chN && !R.oN ? ' ' + chN + '.' : '') + tgt('nHa') : ((c.manure && c.manure.kg > 0) ? 'Livestock manure is on the farm (Manure nitrogen, below); this tile counts what is spread on fields. ' : '') + 'Log fertiliser and manure spread in Crops with the N and the amount.', work: function () { return nWork(c, H, Y); } });
     /* 3. soil (as of today) */
     var S0 = c.n && c.n.soil, nf = S0 ? (S0.fields || []).length : 0;
@@ -297,13 +362,13 @@
       line: hb.features ? (hb.overFarm ? 'More habitat than farm: check the areas or the farm size. ' : '') + N(hb.areaHa, 1) + ' ha of woodland, ponds and margins' + (hb.hedgeM ? ', and ' + N(hb.hedgeM / 1000, 1) + ' km of hedges' : '') + '.' + tgt('habitat') : 'Add hedges, woods, ponds and margins under Nature.', work: function () { return natureWork(H); } });
     /* 5. energy */
     var en = fp.energy, sh = en.solarShare;
-    out.push({ k: 'e', n: 'Energy', big: sh != null && en.solarUsedKwh > 0 ? Math.round(sh * 100) + '% of power from your solar' : (en.gridKwh ? N(en.gridKwh) + ' kWh bought' : (R.elec.length ? 'kWh missing on the bills' : 'No power bills yet')),
+    out.push({ k: 'e', n: 'Energy', big: R.elecNoKwh ? (en.gridKwh ? 'At least ' + N(en.gridKwh) + ' kWh bought' : 'kWh missing on the bills') : sh != null && en.solarUsedKwh > 0 ? Math.round(sh * 100) + '% of power from your solar' : (en.gridKwh ? N(en.gridKwh) + ' kWh bought' : (R.elec.length ? 'kWh missing on the bills' : 'No power bills yet')),
       st: R.elecNoKwh ? ['a', 'kWh missing on ' + pl(R.elecNoKwh, 'bill')] : (R.elec.length ? ['g', 'From your bills'] : ['n', 'Not started']),
       line: (en.gridKwh ? N(en.gridKwh) + ' kWh bought' + (R.elecGbp ? ' for ' + gbp(R.elecGbp) + ' as recorded' : '') + '. ' : '') + (en.solarKwh ? N(en.solarKwh) + ' kWh from the panels.' : 'No solar generation recorded.') + tgt('solar'), work: function () { return energyWork(c, H, Y); } });
     /* 6. water */
-    var wt = H.water[Y];
-    out.push({ k: 'w', n: 'Water', big: wt && wt.m3 != null ? N(wt.m3) + ' m³ taken' : (wt && wt.readings ? 'One reading so far' : 'No meter readings'), st: H.waterAsk && Y === H.Y ? ['r', H.waterAsk.licence ? 'May need a licence' : 'May need to register'] : wt && wt.share != null ? (wt.share > 1 ? ['r', 'Over the licence'] : ['g', Math.round(wt.share * 100) + '% of the licence']) : (wt && wt.m3 != null ? ['g', 'From your meter'] : ['n', 'Not started']),
-      line: (H.waterAsk && Y === H.Y ? 'Your meter shows up to ' + N(Math.round(H.waterAsk.peak)) + ' m³ a day and no licence is recorded. ' + H.waterAsk.label + '. ' : '') + (wt && wt.m3 != null ? 'Licence year from ' + D(wt.yearFrom) + ': the latest meter reading less the one at the start of the year.' + (wt.authorisedM3 ? ' Licence ' + N(wt.authorisedM3) + ' m³ a year.' : '') + tgt('water') : 'Meter readings and the licence live in Crops, Compliance.'), work: function () { return waterWork(c, H, Y); } });
+    var wY = Y === H.view ? H.Y : Y, wt = H.water[wY];   /* the licence year running today, not the calendar year shown */
+    out.push({ k: 'w', n: 'Water', big: wt && wt.m3 != null ? N(wt.m3) + ' m³ taken' : (wt && wt.readings ? 'One reading so far' : 'No meter readings'), st: H.waterAsk && wY === H.Y ? ['r', H.waterAsk.licence ? 'May need a licence' : 'May need to register'] : wt && wt.share != null ? (wt.share > 1 ? ['r', 'Over the licence'] : ['g', Math.round(wt.share * 100) + '% of the licence']) : (wt && wt.m3 != null ? ['g', 'From your meter'] : ['n', 'Not started']),
+      line: (H.waterAsk && wY === H.Y ? 'Your meter shows up to ' + N(Math.round(H.waterAsk.peak)) + ' m³ a day and no licence is recorded. ' + H.waterAsk.label + '. ' : '') + (wt && wt.m3 != null ? 'Licence year from ' + D(wt.yearFrom) + ': the latest meter reading less the one at the start of the year.' + (wt.authorisedM3 ? ' Licence ' + N(wt.authorisedM3) + ' m³ a year.' : '') + tgt('water') : 'Meter readings and the licence live in Crops, Compliance.'), work: function () { return waterWork(c, H, wY); } });
     return out;
   }
 
@@ -331,8 +396,9 @@
   function carbonTab(c, H, Y) {
     var R = H.years[Y], fp = R.fp, h = '';
     h += missCard(c, H, Y);
-    h += '<div class="sus-card"><div class="sus-gh"><div><span class="sus-k">Carbon footprint, ' + Y + '</span><b class="sus-big">' + (fp.total > 0 ? N(fp.total) + ' t CO₂e' : 'Not worked out yet') + '</b>' + (R.perHa ? '<p class="sus-mini">' + N(R.perHa, 1) + ' t CO₂e per hectare over ' + N(R.ha, 1) + ' ha</p>' : '') + '</div>' +
-      pill(fp.total > 0 ? (Object.keys(fp.srcStatus).some(function (s) { return fp.srcStatus[s] === 'estimate'; }) ? ['a', 'Includes estimates'] : ['g', 'From your records']) : ['n', 'Missing']) + '</div>';
+    if (rainWaiting()) return h + '<div class="sus-card"><span class="sus-k">Carbon footprint, ' + Y + '</span><b class="sus-big">Working it out…</b><p class="sus-mini">Reading your rainfall average.</p></div>';
+    h += '<div class="sus-card"><div class="sus-gh"><div><span class="sus-k">Carbon footprint, ' + Y + '</span><b class="sus-big">' + (fp.total > 0 ? (H.hold('carbon', Y) ? 'At least ' : '') + N(fp.total) + ' t CO₂e' : 'Not worked out yet') + '</b>' + (R.perHa ? '<p class="sus-mini">' + N(R.perHa, 1) + ' t CO₂e per hectare over ' + N(R.ha, 1) + ' ha</p>' : '') + '</div>' +
+      pill(H.hold('carbon', Y) && fp.total > 0 ? ['a', 'Records missing'] : fp.total > 0 ? (Object.keys(fp.srcStatus).some(function (s) { return fp.srcStatus[s] === 'estimate'; }) ? ['a', 'Includes estimates'] : ['g', 'From your records']) : ['n', 'Missing']) + '</div>';
     if (Y !== H.Y && H.stored[Y]) h += '<p class="sus-mini sus-warn">Shown below with this year’s set; your stored ' + Y + ' figure is ' + N(H.stored[Y].value) + ' t (' + e(H.stored[Y].set) + ').</p>';
     if (fp.total > 0) h += srcTable(fp);
     /* -440 (UX-23): the nitrous oxide method, the comparison method and the factor table are under Jobs and sources */
@@ -360,7 +426,7 @@
     var F = FAC(), M = F.methods && F.methods.n2o; if (!M) return null; var other = Object.keys(M.options).filter(function (k) { return k !== H.method.id; })[0]; if (!other) return null;
     var key = c.hash + ':' + Y + ':' + other; if (_alt.key === key) return _alt.v;
     var R = H.years[Y], inp = c.inputs, fp = EN().footprint({ nation: c.nation, year: Y, today: c.today, method: other, rainMm: inp.rainNormal || null, assume: inp.assume || {}, stock: { herds: inp.herds, animals: inp.animals, moves: inp.moves, batches: inp.batches, counts: inp.counts, opts: inp.opts, housing: inp.housing },
-      fertiliser: R.fert.filter(function (r) { return r.kgN > 0; }).map(function (r) { return { kgN: r.kgN, kgNHa: r.ha > 0 ? r.kgN / r.ha : null, form: r.form }; }), fuel: R.fuel.length ? R.fuel.map(function (f) { return { litres: f.litres, fuel: f.fuel }; }) : (R.fuelLog ? [{ litres: R.fuelLog, fuel: 'gas_oil' }] : []),
+      fertiliser: R.fert.filter(function (r) { return r.kgN > 0; }).map(function (r) { return { kgN: r.kgN, kgNHa: r.ha > 0 ? r.kgN / r.ha : null, form: r.form }; }), fuel: R.fuelRows.map(function (f) { return { litres: f.litres, fuel: f.fuel }; }),
       electricity: { kwh: R.fp.energy.gridKwh }, lime: R.lime.filter(function (r) { return r.tonnes > 0; }).map(function (r) { return { tonnes: r.tonnes, kind: r.kind }; }) }, LAW(), F);
     _alt = { key: key, v: fp.total > 0 ? { label: M.options[other].label, status: M.options[other].status, total: fp.total } : null }; return _alt.v;
   }
@@ -387,7 +453,7 @@
     var R = H.years[Y], en = R.fp.energy, h = '';
     h += table(['Line', 'Figure', 'From'], [['Electricity bought', R.elec.length ? N(en.gridKwh) + ' kWh' : '–', R.elec.length ? pl(R.elec.length, 'bill') + (R.elecNoKwh ? ', ' + R.elecNoKwh + ' without the kWh' : '') : 'no bills yet'], ['Paid for it', R.elecGbp ? gbp(R.elecGbp) : '–', R.elecGbp ? 'as recorded in Money' : 'no bills yet'],
       ['Solar generated', R.solar ? N(en.solarKwh) + ' kWh' : '–', R.solar ? 'your readings' : 'no readings yet'], ['Solar exported', R.solar ? N(en.exportKwh) + ' kWh' : '–', R.solar ? 'your readings' : 'no readings yet'], ['Solar used on the farm', R.solar ? N(en.solarUsedKwh) + ' kWh' : '–', 'generated less exported'],
-      ['Share from your solar', en.solarShare != null ? Math.round(en.solarShare * 100) + '%' : '–', en.solarShare != null ? 'solar used ÷ (solar used + bought)' : 'needs bills and solar readings']].concat(Object.keys(en.fuel).map(function (f) { return [{ gas_oil: 'Red diesel', diesel: 'Road diesel', petrol: 'Petrol', kerosene: 'Heating oil', lpg: 'LPG' }[f] || f, N(en.fuel[f]) + ' litres', R.fuelFrom === 'log' ? 'the fuel log' : 'fuel bills']; })), [1]);
+      ['Share from your solar', en.solarShare != null ? Math.round(en.solarShare * 100) + '%' : '–', en.solarShare != null ? 'solar used ÷ (solar used + bought)' : 'needs bills and solar readings']].concat(Object.keys(en.fuel).map(function (f) { return [{ gas_oil: 'Red diesel', diesel: 'Road diesel', petrol: 'Petrol', kerosene: 'Heating oil', lpg: 'LPG' }[f] || f, N(en.fuel[f]) + ' litres', R.fuelFrom === 'log' && f === 'gas_oil' ? 'the fuel log' : 'fuel bills']; })), [1]);
     return h + '<button class="btn-sec sm" data-sh="tab" data-v="e">Open Energy</button>';
   }
   function waterWork(c, H, Y) {
@@ -401,9 +467,11 @@
   /* the one chart: the tile picked; carbon by source (this year against last), the rest by year */
   function chart(c, H, Y) {
     var k = _ui.work && ['c', 'n', 'e', 'w', 'na'].indexOf(_ui.work) >= 0 ? _ui.work : 'c', Wd = 640, h = '<div class="sus-card sus-chart"><h3>';
+    if (k === 'c' && rainWaiting()) return h + 'Carbon by source, ' + Y + '</h3><p class="sus-mini">Working it out: reading your rainfall average.</p></div>';
     if (k === 'c') {
-      var a = H.years[Y].fp, b = H.years[Y - 1] && !H.stored[Y - 1] && !H.stored[Y] ? H.years[Y - 1].fp : null, ks = Object.keys(a.src).concat(b ? Object.keys(b.src) : []).filter(function (x, i, l) { return l.indexOf(x) === i; }).sort(function (x, y) { return (a.src[y] || 0) - (a.src[x] || 0); });
-      h += 'Carbon by source, ' + Y + (b && b.total > 0 && !H.firstYear ? ' against ' + (Y - 1) : '') + '</h3>';
+      var held = H.hold('carbon', Y) || H.hold('carbon', Y - 1), a = H.years[Y].fp, b = !held && H.years[Y - 1] && !H.stored[Y - 1] && !H.stored[Y] ? (Y === H.Y && H.same ? H.same.fp : H.years[Y - 1].fp) : null, sf = Y === H.Y && !!H.same, ks = Object.keys(a.src).concat(b ? Object.keys(b.src) : []).filter(function (x, i, l) { return l.indexOf(x) === i; }).sort(function (x, y) { return (a.src[y] || 0) - (a.src[x] || 0); });
+      if (sf && b && !(b.total > 0)) b = null;
+      h += 'Carbon by source, ' + Y + (sf ? ' so far' : '') + (b && b.total > 0 && !H.firstYear ? ' against ' + (sf ? 'this time in ' : '') + (Y - 1) : '') + '</h3>';
       if (!ks.length) return h + '<p class="sus-mini">Nothing to draw yet.</p></div>';
       var mx = 0; ks.forEach(function (s) { mx = Math.max(mx, a.src[s] || 0, b ? b.src[s] || 0 : 0); });
       var row = 34, H0 = ks.length * row + 30, L = 150, Rr = 70, iw = Wd - L - Rr, svg = '';
@@ -413,34 +481,35 @@
         svg += '<rect x="' + L + '" y="' + (y0 + 10) + '" width="' + Math.max(1, va / mx * iw).toFixed(1) + '" height="14" rx="4" fill="var(--gl)"/>';
         svg += '<text x="' + (L + va / mx * iw + 6).toFixed(1) + '" y="' + (y0 + 22) + '" font-size="12" font-weight="700" fill="var(--t1)">' + N(va) + ' t</text>'; });
       h += '<svg viewBox="0 0 ' + Wd + ' ' + H0 + '" width="' + Wd + '" height="' + H0 + '" role="img" aria-label="Carbon by source">' + svg + '</svg>';
-      h += '<p class="sus-mini">' + (b && !H.firstYear ? 'Green bars are ' + Y + ', grey bars ' + (Y - 1) + ' with the same factor set. ' : '') + 'Total ' + N(a.total) + ' t CO₂e in ' + Y + '.</p>';   /* -473 (X5) */
+      h += '<p class="sus-mini">' + (b && !H.firstYear ? 'Green bars are ' + Y + (sf ? ' so far, grey bars 1 Jan to ' + D((Y - 1) + (c.today.slice(5) === '02-29' ? '-02-28' : c.today.slice(4))) + ',' : ', grey bars ' + (Y - 1)) + ' with the same factor set. ' + (sf && c.stock && c.stock.any ? 'Livestock is a whole year’s figure in both. ' : '') : '') + 'Total ' + (H.hold('carbon', Y) ? 'at least ' : '') + N(a.total) + ' t CO₂e in ' + Y + (sf ? ' so far' : '') + '.' + (held && !H.firstYear ? ' ' + (Y - 1) + ' isn’t shown until the missing records are in.' : '') + '</p>';   /* -473 (X5) */
       return h + '</div>';
     }
-    var map = { n: 'nHa', e: 'solar', w: 'water', na: 'habitat' }, m = METRICS[map[k]], ys = [Y - 1, Y], vals = ys.map(function (y) { return H.val(map[k], y); });
+    var map = { n: 'nHa', e: 'solar', w: 'water', na: 'habitat' }, m = METRICS[map[k]], ys = [Y - 1, Y], sf2 = Y === H.Y && !!H.same, whole = k === 'w', vals = ys.map(function (y) { return sf2 && y === Y - 1 && !whole ? H.prev(map[k]) : H.val(map[k], y); });
     h += e(m.n) + ', by year</h3>';
     if (vals.every(function (v) { return v == null; })) return h + '<p class="sus-mini">Nothing to draw yet.</p></div>';
     var mx2 = Math.max.apply(null, vals.map(function (v) { return v || 0; })) || 1, s2 = '', bw = 120;
     ys.forEach(function (y, i) { var v = vals[i], x = 120 + i * 220, hh = v == null ? 0 : v / mx2 * 140;
       s2 += v == null ? '<text x="' + (x + bw / 2) + '" y="150" text-anchor="middle" font-size="12" fill="var(--t3)">No figure</text>' : '<rect x="' + x + '" y="' + (170 - hh).toFixed(1) + '" width="' + bw + '" height="' + hh.toFixed(1) + '" rx="6" fill="' + (y === Y ? 'var(--gl)' : 'var(--br)') + '"/><text x="' + (x + bw / 2) + '" y="' + (164 - hh).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="var(--t1)">' + N(v, m.dp) + m.u + '</text>';
-      s2 += '<text x="' + (x + bw / 2) + '" y="190" text-anchor="middle" font-size="12" fill="var(--t2)">' + y + '</text>'; });
+      s2 += '<text x="' + (x + bw / 2) + '" y="190" text-anchor="middle" font-size="12" fill="var(--t2)">' + (k === 'w' && H.water[y] ? 'Licence year from ' + D(H.water[y].yearFrom) : k === 'na' || !sf2 ? y : y === Y ? y + ' so far' : 'This time in ' + y) + '</text>'; });
     return h + '<svg viewBox="0 0 ' + Wd + ' 200" width="' + Wd + '" height="200" role="img" aria-label="' + e(m.n) + ' by year">' + s2 + '</svg>' + (k === 'na' ? '<p class="sus-mini">Habitat has no history yet: this year only.</p>' : '') + '</div>';
   }
 
   /* ── area tabs ── */
+  function perWords(p) { p = String(p); var m = /^(\d{4})-(\d{2})$/.exec(p); return m ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m[2] - 1] + ' ' + m[1] : p; }
   function energyTab(c, H, Y) {
-    var R = H.years[Y], ap = A(), s = ap.S(), h = '<div class="sus-card"><h3>Energy, ' + Y + '</h3>' + energyWork(c, H, Y).replace(/<button[^>]*data-v="e"[^>]*>[^<]*<\/button>/, '') + '<p class="sus-mini">The £ figures are as the bills were recorded in Money.</p></div>';
-    h += '<div class="sus-card"><h3>Electricity bills in ' + Y + '</h3>' + (R.elec.length ? table(['Date', 'Bill', '£ as recorded', 'kWh'], R.elec.map(function (b) { return [D(b.date), b.desc, gbp(b.amt), b.kwh ? N(b.kwh) : 'Missing']; }), [2, 3]) + (R.elecNoKwh ? '<p class="sus-mini">Add the kWh to a bill by editing it in Money (Quantity, unit kWh).</p>' : '') : '<p class="sus-mini">No bills in the Electricity category yet. When you add one in Money, put the kWh from the bill in Quantity with the unit kWh.</p>') + '<button class="btn-sec sm" data-sh="go" data-v="money">Open Money</button></div>';
+    var R = H.years[Y], ap = A(), s = ap.S(), eg = W.susGaps && !W.SUS_GAPS_OFF && setupDone() ? R.gaps.filter(function (g) { return g.area === 'Fuel' || g.area === 'Electricity'; }) : [], h = (eg.length || (W.susGaps && W.susGaps.ui.last) ? W.susGaps.card(c, H, Y, eg) : '') + '<div class="sus-card"><h3>Energy, ' + Y + '</h3>' + energyWork(c, H, Y).replace(/<button[^>]*data-v="e"[^>]*>[^<]*<\/button>/, '') + '<p class="sus-mini">The £ figures are as the bills were recorded in Money.</p></div>';
+    h += '<div class="sus-card"><h3>Electricity bills in ' + Y + '</h3>' + (R.elec.length ? table(['Date', 'Bill', '£ as recorded', 'kWh'], R.elec.map(function (b) { return [D(b.date), b.desc, gbp(b.amt), b.kwh ? N(b.kwh) : 'Missing']; }), [2, 3]) + (R.elecNoKwh ? '<p class="sus-mini">Add the missing kWh at the top of this page.</p>' : '') : '<p class="sus-mini">No bills in the Electricity category yet. When you add one in Money, open the bill, choose Edit and add the kWh.</p>') + '<button class="btn-sec sm" data-sh="go" data-v="money">Open Money</button></div>';
     var list = (s ? s.solar : []).slice().sort(function (a, b) { return a.period < b.period ? 1 : -1; });
     h += '<div class="sus-card" id="sus-solar"><h3>Solar generation</h3><p class="sus-mini">Read the total off the inverter or the generation meter: a whole year, or month by month. Bought electricity comes from the bills, not from here.</p>';
     /* -473 (S5): this year's readings; earlier ones behind a tap */
-    var srow = function (r) { return [r.period, N(r.genKwh) + ' kWh', r.expKwh != null ? N(r.expKwh) + ' kWh' : '', H_('<button class="sus-lnk" data-sh="sdel" data-v="' + e(r.id) + '">Remove</button>')]; }, sNow = list.filter(function (r) { return String(r.period).slice(0, 4) === String(Y); }), sOld = list.filter(function (r) { return String(r.period).slice(0, 4) !== String(Y); });
+    var srow = function (r) { return [perWords(r.period), N(r.genKwh) + ' kWh', r.expKwh != null ? N(r.expKwh) + ' kWh' : '', H_('<button class="sus-lnk" data-sh="sdel" data-v="' + e(r.id) + '">Remove</button>')]; }, sNow = list.filter(function (r) { return String(r.period).slice(0, 4) === String(Y); }), sOld = list.filter(function (r) { return String(r.period).slice(0, 4) !== String(Y); });
     if (list.length && sNow.length) { h += table(['Period', 'Generated', 'Exported', ''], sNow.map(srow), [1, 2]) + (sOld.length ? '<details class="sus-det"><summary>Earlier readings (' + N(sOld.length) + ')</summary>' + table(['Period', 'Generated', 'Exported', ''], sOld.map(srow), [1, 2]) + '</details>' : ''); list = []; }
-    h += !list.length && (sNow.length || sOld.length) ? '' : list.length ? table(['Period', 'Generated', 'Exported', ''], list.map(function (r) { return [r.period, N(r.genKwh) + ' kWh', r.expKwh != null ? N(r.expKwh) + ' kWh' : '', H_('<button class="sus-lnk" data-sh="sdel" data-v="' + e(r.id) + '">Remove</button>')]; }), [1, 2]) : '<p class="sus-mini">No readings yet.</p>';
+    h += !list.length && (sNow.length || sOld.length) ? '' : list.length ? table(['Period', 'Generated', 'Exported', ''], list.map(function (r) { return [perWords(r.period), N(r.genKwh) + ' kWh', r.expKwh != null ? N(r.expKwh) + ' kWh' : '', H_('<button class="sus-lnk" data-sh="sdel" data-v="' + e(r.id) + '">Remove</button>')]; }), [1, 2]) : '<p class="sus-mini">No readings yet.</p>';
     if (_ui.sf) h += '<div class="sus-form"><div class="sus-row3"><label class="sus-f"><span>Year or month</span><input type="month" id="sus-s-mo"></label><label class="sus-f"><span>or the whole year</span><input type="number" id="sus-s-yr" min="2015" max="2100" placeholder="e.g. ' + Y + '"></label></div>' +
       '<div class="sus-row3"><label class="sus-f"><span>Generated, kWh</span><input type="number" min="0" step="1" id="sus-s-gen"></label><label class="sus-f"><span>Exported, kWh (optional)</span><input type="number" min="0" step="1" id="sus-s-exp"></label></div><div class="sus-bt"><button class="btn-pri sm" data-sh="ssave">Save</button><button class="btn-sec sm" data-sh="scancel">Cancel</button></div></div>';
     else h += '<div class="sus-bt"><button class="btn-sec sm" data-sh="sopen">Add a solar reading</button></div>';
-    h += '</div><div class="sus-card"><h3>Fuel in ' + Y + '</h3>' + (R.fuel.length ? table(['Date', 'Bill', 'Fuel', 'Litres'], R.fuel.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).map(function (f) { return [D(f.date), f.desc, { gas_oil: 'Red diesel', diesel: 'Road diesel', petrol: 'Petrol', kerosene: 'Heating oil', lpg: 'LPG' }[f.fuel] + (f.assumed ? ' (assumed)' : ''), N(f.litres)]; }), [3]) :
-      (R.fuelLog ? '<p class="sus-mini">No litres on the fuel bills, so the fuel log is used: ' + N(R.fuelLog) + ' litres issued to machines.</p>' : '<p class="sus-mini">No litres yet. Put the litres on fuel bills in Money (Quantity, unit litre), or log fuel used in the fuel log.</p>')) + '</div>';
+    h += '</div><div class="sus-card"><h3>Fuel in ' + Y + '</h3>' + (R.fuel.length ? table(['Date', 'Bill', 'Fuel', 'Litres'], R.fuel.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).map(function (f) { return [D(f.date), f.desc, { gas_oil: 'Red diesel', diesel: 'Road diesel', petrol: 'Petrol', kerosene: 'Heating oil', lpg: 'LPG' }[f.fuel] + (f.assumed ? ' (assumed)' : ''), N(f.litres) + (f.est ? ' (estimate)' : '')]; }), [3]) :
+      (R.fuelLog ? '<p class="sus-mini">No litres on the fuel bills, so the fuel log is used: ' + N(R.fuelLog) + ' litres issued to machines.</p>' : '<p class="sus-mini">No litres yet. Add them to your fuel bills at the top of this page, or log fuel used in the fuel log.</p>')) + (W.susGaps ? W.susGaps.energyNotes(c, H, Y) : '') + '</div>';
     return h;
   }
   function waterTab(c, H, Y) {
@@ -457,9 +526,10 @@
   var KINDS = [['hedge', 'Hedge (length)'], ['woodland', 'Woodland (area)'], ['pond', 'Pond or wet ground (area)'], ['margin', 'Field margin or buffer strip (area)'], ['other', 'Other habitat (area)']];
   function natureTab(c, H) {
     var ap = A(), s = ap.S(), list = (s ? s.habitats : []).filter(function (x) { return x && !x.removed; }), lands = ap.landsAll(), ln = function (id) { var l = lands.filter(function (x) { return String(x.id) === String(id); })[0]; return l ? l.name : ''; };
+    var anyP = list.some(function (x) { return x.photo; });   /* -483 release 2 (F7): one "Add a photo" button, not an empty column of links */
     var h = '<div class="sus-card"><h3>Nature</h3>' + natureWork(H).replace(/<button[^>]*data-v="na"[^>]*>[^<]*<\/button>/, '') + '</div><div class="sus-card" id="sus-hab"><h3>Hedges, woods, ponds and margins</h3>';
-    h += list.length ? table(['Kind', 'Name', 'Field', 'Size', 'Photo', ''], list.map(function (x) { return [{ hedge: 'Hedge', woodland: 'Woodland', pond: 'Pond or wet ground', margin: 'Margin', other: 'Other' }[x.kind] || x.kind, x.name, ln(x.land), x.kind === 'hedge' ? N(x.lengthM) + ' m' : N(x.areaHa, 2) + ' ha',
-      H_(x.photo ? '<button class="sus-lnk" data-sh="hphoto" data-v="' + e(x.id) + '">View</button>' : '<label class="sus-lnk">Add<input type="file" accept="image/*" hidden data-sh-file="' + e(x.id) + '"></label>'), H_((habUnsure(x) ? '<button class="sus-chip" data-sh="hask" data-v="' + e(x.id) + '">New this year? Answer</button> ' : '') + '<button class="sus-lnk" data-sh="hchg" data-v="' + e(x.id) + '">Change size</button> <button class="sus-lnk" data-sh="hdel" data-v="' + e(x.id) + '">Remove</button>')]; }), [3]) : '<p class="sus-mini">Nothing recorded yet.</p>';
+    h += list.length ? table(['Kind', 'Name', 'Field', 'Size'].concat(anyP ? ['Photo'] : [], ['']), list.map(function (x) { return [{ hedge: 'Hedge', woodland: 'Woodland', pond: 'Pond or wet ground', margin: 'Margin', other: 'Other' }[x.kind] || x.kind, x.name, ln(x.land), x.kind === 'hedge' ? N(x.lengthM) + ' m' : N(x.areaHa, 2) + ' ha',
+      ].concat(anyP ? [H_(x.photo ? '<button class="sus-lnk" data-sh="hphoto" data-v="' + e(x.id) + '">View</button>' : '')] : [], [H_((habUnsure(x) ? '<button class="sus-chip" data-sh="hask" data-v="' + e(x.id) + '">New this year? Answer</button> ' : '') + '<button class="sus-lnk" data-sh="hchg" data-v="' + e(x.id) + '">Change size</button> <button class="sus-lnk" data-sh="hdel" data-v="' + e(x.id) + '">Remove</button>')]); }), [3]) : '<p class="sus-mini">Nothing recorded yet.</p>';
     var hcx = _ui.hc ? list.filter(function (x) { return x.id === _ui.hc; })[0] : null;
     if (hcx) h += '<div class="sus-form"><div class="sus-row3"><label class="sus-f"><span>New ' + (hcx.kind === 'hedge' ? 'length, metres' : 'area, hectares') + '</span><input type="number" min="0" step="' + (hcx.kind === 'hedge' ? '1' : '0.01') + '" id="sus-hc-size"></label><label class="sus-f"><span>Changed on</span><input type="date" id="sus-hc-on" value="' + e(A().today()) + '"></label></div><div class="sus-bt"><button class="btn-pri sm" data-sh="hchgsave" data-v="' + e(hcx.id) + '">Save the change</button><button class="btn-sec sm" data-sh="hchg" data-v="' + e(hcx.id) + '">Cancel</button></div><p class="sus-mini">Each change keeps its date, so progress since your baseline is real.</p></div>';
     /* -445 (decision 4): "Not sure" is asked again from the list; "No, new this year" asks the date (today to start with) */
@@ -475,7 +545,8 @@
         (k ? '<div class="sus-row3"><label class="sus-f"><span>' + (k === 'hedge' ? 'Length, metres' : 'Area, hectares') + '</span><input type="number" min="0" step="' + (k === 'hedge' ? '1' : '0.01') + '" id="sus-h-size"></label></div><div class="sus-q"><span class="sus-ql">Was it there before ' + e(String(H.Y)) + '?</span><div class="sus-seg" role="group" aria-label="There before this year">' + [['yes', 'Yes, it was already there'], ['no', 'No, new this year'], ['unsure', 'Not sure']].map(function (o) { var x = _ui.hf.before === o[0]; return '<button type="button" data-sh="hbefore" data-v="' + o[0] + '" class="' + (x ? 'on' : '') + '" aria-pressed="' + x + '">' + o[1] + '</button>'; }).join('') + '</div>' +
           (_ui.hf.before === 'unsure' ? '<p class="sus-mini">We count it as already there, so no gain is claimed. It shows “New this year? Answer” on the list until you know.</p>' : _ui.hf.before ? '<label class="sus-f"><span>' + (_ui.hf.before === 'no' ? 'When was it planted, dug or made?' : 'There since (optional; leave blank if you don’t know)') + '</span><input type="date" id="sus-h-on" max="' + e(A().today()) + '"></label>' : '') + '</div>' : '') +   /* -440 (UX-12): never dated today for the farmer */
         '<div class="sus-bt"><button class="btn-pri sm" data-sh="hsave">Save</button><button class="btn-sec sm" data-sh="hcancel">Cancel</button></div><p class="sus-mini">A photo can be added once it is saved. Photos are kept in your farm’s private files.</p></div>'; }
-    else h += '<div class="sus-bt"><button class="btn-sec sm" data-sh="hopen">Add a hedge, wood, pond or margin</button></div>';
+    else h += '<div class="sus-bt"><button class="btn-sec sm" data-sh="hopen">Add a hedge, wood, pond or margin</button>' + (list.length && !_ui.hp ? '<button class="btn-sec sm" data-sh="hpopen">Add a photo</button>' : '') + '</div>' +
+      (_ui.hp && list.length ? '<div class="sus-form"><div class="sus-row3"><label class="sus-f"><span>Photo of</span><select id="sus-hp-id"><option value="">Choose</option>' + list.map(function (x) { return '<option value="' + e(x.id) + '">' + e(x.name || x.kind) + (x.photo ? ' (has a photo)' : '') + '</option>'; }).join('') + '</select></label></div><div class="sus-bt"><label class="btn-pri sm" style="cursor:pointer">Choose the photo<input type="file" accept="image/*" hidden data-sh-file="pick"></label><button class="btn-sec sm" data-sh="hpclose">Cancel</button></div></div>' : '');
     return h + '</div>';
   }
   function targetsTab(c, H) {
@@ -507,8 +578,10 @@
     var a = b.getAttribute('data-sh'), v = b.getAttribute('data-v') || '', s = S(), st = A().set(); if (!s) return;
     var redraw = function () { try { W.susRedraw(); } catch (er) {} };
     switch (a) {
-      case 'tab': _ui.tab = v; redraw(); try { var p = document.getElementById('pg-sustain'); if (p && p.scrollIntoView && v !== 'ov') p.scrollIntoView({ block: 'start' }); } catch (er) {} return;
+      case 'tab': _ui.tab = v; redraw(); try { var p = document.getElementById('pg-sustain'); W.scrollTo(0, 0); for (; p; p = p.parentElement) if (p.scrollTop) p.scrollTop = 0; } catch (er) {} return;
       case 'year': _ui.year = +v; redraw(); return;
+      case 'hpopen': _ui.hp = true; redraw(); return;
+      case 'hpclose': _ui.hp = false; redraw(); return;
       case 'work': _ui.work = _ui.work === v ? null : v; redraw(); return;
       case 'go': goTo(v); return;
       case 'recalc': recalc(+v); return;
@@ -517,7 +590,7 @@
       case 'ssave': solarSave(); return;
       case 'sdel': A().removeRow('solar', v); saveP('Removed'); return;
       case 'hopen': _ui.hf = { kind: '' }; redraw(); return;
-      case 'wadd': if (typeof W.cropAddWaterReading === 'function') { var wd = (document.getElementById('cwr-date') || {}).value; if (wd && wd > A().today()) { W.toast && W.toast('That date has not happened yet', 'info'); return; } try { W.cropAddWaterReading(); } catch (er) { console.warn('water reading', er); } redraw(); } return;
+      case 'wadd': var wq = function (id) { return (document.querySelector('#pg-sustain #' + id) || {}).value || ''; }, wd = wq('cwr-date'); if (wd && wd > A().today()) { W.toast && W.toast('That date has not happened yet', 'info'); return; } W.cropAddWaterReading(wd, wq('cwr-m3') === '' ? NaN : Number(wq('cwr-m3'))); redraw(); return;   /* -483: this page's boxes, not the hidden ones in Crops */
       case 'hbefore': if (_ui.hf) { _ui.hf.before = v; redraw(); } return;
       case 'hcancel': _ui.hf = null; redraw(); return;
       case 'hask': _ui.ha = _ui.ha === v ? null : v; _ui.haB = null; redraw(); return;
@@ -541,7 +614,7 @@
     if (t.getAttribute && t.getAttribute('data-sh-change') === 'hkind' && _ui.hf) { _ui.hf.kind = t.value; var nm = (document.getElementById('sus-h-name') || {}).value, ld = (document.getElementById('sus-h-land') || {}).value; _ui.hf.name = nm; _ui.hf.land = ld; W.susRedraw();
       setTimeout(function () { var a = document.getElementById('sus-h-name'), b = document.getElementById('sus-h-land'); if (a && nm) a.value = nm; if (b && ld) b.value = ld; }, 0); return; }
     if (t.getAttribute && t.getAttribute('data-sh-change') === 'anmfg') { A().set().assumeAnMfg = !!t.checked; A().save('Saved'); return; }
-    var fid = t.getAttribute && t.getAttribute('data-sh-file'); if (fid) photoAdd(fid, t);
+    var fid = t.getAttribute && t.getAttribute('data-sh-file'); if (fid === 'pick') { fid = (document.getElementById('sus-hp-id') || {}).value; if (!fid) { W.toast && W.toast('Choose what the photo is of first', 'info'); t.value = ''; return; } } if (fid) photoAdd(fid, t);
   }
   function goTo(v) {
     if (v === 'crops' || v === 'soil') { try { W._susApi.goTo(v); } catch (er) {} return; }
@@ -562,7 +635,7 @@
     if (!per) { W.toast && W.toast('Choose the month, or type the year', 'info'); return; }
     if (g === null || g < 0 || g > 1e8) { W.toast && W.toast('Type the kWh generated', 'info'); return; }
     if (x !== null && (x < 0 || x > g)) { W.toast && W.toast('Exported can’t be more than generated', 'info'); return; }
-    var s = S(); if (s.solar.some(function (r) { return r.period === per; })) { W.toast && W.toast('There is already a reading for ' + per + ': remove it first', 'info'); return; }
+    var s = S(); if (s.solar.some(function (r) { return r.period === per; })) { W.toast && W.toast('There is already a reading for ' + perWords(per) + ': remove it first', 'info'); return; }
     s.solar.push({ id: A().uid('so'), period: per, genKwh: g, expKwh: x, on: A().today(), _new: true }); _ui.sf = null; saveP('Solar reading saved');
   }
   function habChange(id) {
@@ -619,7 +692,7 @@
     var AI = W.AI, fid = AI && AI.farm && AI.farm.active ? AI.farm.active() : null;
     if (!fid || !AI.storage || W.__AI_GUEST) { W.toast && W.toast('Photos are kept in your farm’s private files: sign in to add one', 'info'); return; }
     var path = AI.storage.path(fid, 'sustainability', 'habitats', f.name || 'photo.jpg');
-    AI.storage.upload(path, f, f.type).then(function (stored) { h.photo = stored; h.photoName = String(f.name || 'photo').slice(0, 120); saveP('Photo added'); })
+    AI.storage.upload(path, f, f.type).then(function (stored) { _ui.hp = false; h.photo = stored; h.photoName = String(f.name || 'photo').slice(0, 120); saveP('Photo added'); })
       .catch(function () { W.toast && W.toast('The photo could not be uploaded. Try again when you are online', 'error'); });
   }
   function photoView(id) {
@@ -650,7 +723,7 @@
       '.sus-st.sus-st{display:inline-flex;align-items:center;gap:6px;background:none;padding:0;border-radius:0;font-size:12.5px;font-weight:700;line-height:1.4;white-space:normal}' +
       '.sus-st.sus-st::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}.sus-st.g{color:var(--gd)}.sus-st.a{color:#8A5A00}.sus-st.r{color:#A4281B}.sus-st.n{color:var(--t3)}.sus-st[hidden]{display:none!important}' +
       '.sus-tag.sus-tag{display:inline-flex;align-items:center;gap:6px;background:none;padding:0;border-radius:0;color:#8A5A00;font-size:12px;font-weight:700}.sus-tag.sus-tag::before{content:"";width:8px;height:8px;border-radius:50%;background:#D99A1E;flex:none}' +
-      '.sus-kind.sus-kind{display:inline-flex;align-items:center;gap:6px;background:none;padding:0;border-radius:0;font-size:11.5px;font-weight:800}.sus-kind.sus-kind::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}.sus-kind.law{color:#A4281B}.sus-kind.set{color:#1D4ED8}.sus-kind.sus-blk{display:flex}' +
+      '.sus-kind.sus-kind{display:inline-flex;align-items:center;gap:6px;background:none;padding:0;border-radius:0;font-size:11.5px;font-weight:800}.sus-kind.sus-kind::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}.sus-kind.law{color:#A4281B}.sus-kind.set{color:var(--t2)}#pg-sustain a,#sus-ask-ov a{color:var(--gm)}body:has(#pg-sustain.on) #qc-fab{display:none!important}.sus-kind.sus-blk{display:flex}' +
       '.sus-est.sus-est{margin-top:10px}.sus-est .sus-ul{margin-top:4px}.sus-i{color:var(--t3);cursor:help;font-size:12px;margin-left:2px}.sus-wl{margin:0 0 10px}' +
       '.sus-six{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}.sus-six .sus-tile{min-height:128px;gap:8px}.sus-six .sus-big{font-size:20px}.sus-six .sus-lnk{margin-top:auto}' +
       '.sus-today .sus-gh{align-items:center}.sus-jl{margin-top:10px;max-width:680px}.sus-jr{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--br2)}.sus-jt.sus-jt{font-size:14px;text-align:left;text-decoration:none;color:var(--t1)}.sus-jt:hover{text-decoration:underline}.sus-today>.sus-lnk{margin-top:8px}' +
@@ -663,5 +736,5 @@
   } catch (er) {}
 
   W.susHealthTiles = tiles;   /* Phase 5: the packs read the same tiles (one figure everywhere) */
-  W.susHealthInputs = healthInputs; W.susHealthCompute = healthCompute; W.susHealthWrap = wrap; W.susExpUnit = expUnit; W.susLimeKind = limeKind; W._susHealthUi = _ui; W.susFuelKind = fuelKind;   /* -474 (SUS-01): for the regression test */
+  W.susRainWaiting = rainWaiting; W.susHealthInputs = healthInputs; W.susHealthCompute = healthCompute; W.susHealthWrap = wrap; W.susExpUnit = expUnit; W.susLimeKind = limeKind; W._susHealthUi = _ui; W.susFuelKind = fuelKind;   /* -474 (SUS-01): for the regression test */
 }(typeof window !== 'undefined' ? window : this));
