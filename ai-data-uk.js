@@ -205,12 +205,24 @@
   };
 
   // ---- 3. FARM CONTEXT -----------------------------------------------------
+  /* -489: a farm cleared on one device. farms.cleared_at (tools/uk-489-cleared-at.sql) is the time the database itself cleared it; the
+     copy in this tab carries the time it was loaded under (__aiDataOwner.cleared). An empty list is never proof on its own. */
+  let _noClearedAt = false;
+  function _isNoCol(e){ return !!e && (e.code === '42703' || /cleared_at/.test(String(e.message || ''))); }
   const farm = {
+    /* the time, null = never cleared, undefined = no answer */
+    async clearedAt(farmId) {
+      const fid = farmId || farm.active(); if (!fid || _noClearedAt) return undefined;
+      try { const r = await client().from('farms').select('cleared_at').eq('id', fid).single();
+        if (r.error) { if (_isNoCol(r.error)) _noClearedAt = true; return undefined; } return (r.data && r.data.cleared_at) || null; } catch (e) { return undefined; }
+    },
     async mine() {
       // farms the signed-in user belongs to (RLS limits this automatically)
-      const { data, error } = await selectAll(() => client()
-        .from('farms').select('id,name,owner_name,region,farm_ha,farm_type,fy_start_month,lang')
+      const ask = (more) => selectAll(() => client()
+        .from('farms').select('id,name,owner_name,region,farm_ha,farm_type,fy_start_month,lang' + more)
         .order('created_at', { ascending: true }));
+      let { data, error } = await ask(_noClearedAt ? '' : ',cleared_at');   /* -489: when the farm's records were last cleared */
+      if (error && !_noClearedAt && _isNoCol(error)) { _noClearedAt = true; ({ data, error } = await ask('')); }
       if (error) throw error;
       return data || [];
     },
@@ -231,6 +243,7 @@
       if (!fid) return;
       const { error } = await client().rpc('clear_farm_data', { p_farm_id: fid });
       if (error) throw error;
+      const at = await farm.clearedAt(fid); try { _clr.t = 0; if (at && global.__aiDataOwner) global.__aiDataOwner.cleared = at; } catch (e) {}   /* -489: this device did it */
       return true;
     }
   };
@@ -1877,9 +1890,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
          down the refetch-merge-retry path for nothing (-411). */
       var _f2 = { budget_income_pattern: b.incomePattern || null, budget_expense_pattern: b.expensePattern || null, budget_current_month: b.currentMonth || null };
       if (Object.keys(_f2).some(function (c) { return _budFarmDiffers(c, _f2[c]); })) {
-        var r2 = await client().from('farms').update(_f2).eq('id', fid).select('budget_income_pattern,budget_expense_pattern,budget_current_month,updated_at');
+        var r2 = await _farmPart(fid, _f2);
         if (r2.error) throw r2.error;
-        try { if ((r2.data || []).length) _profNoteAck(r2.data[0]); } catch (e) {}
         Object.keys(_f2).forEach(function (c) { _budFarmNote(c, _f2[c]); });
       }
       /* Its own statement, behind its own probe, on the same rule the profile save uses: a
@@ -1887,25 +1899,21 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
          rather than lose the whole budget to one missing field. */
       if (CAN_BUDGET_CATTGT && b.catTargets && _budFarmDiffers('budget_cat_targets', b.catTargets)) {
         { let was = _budJ(b.catTargets), m = await _budFarmMerge(fid, 'budget_cat_targets', _jcopy(b.catTargets)); b.catTargets = _merge3(JSON.parse(was), b.catTargets, m); }   /* -487: with anything typed meanwhile */
-        var r3 = await client().from('farms')
-          .update({ budget_cat_targets: b.catTargets }).eq('id', fid).select('budget_cat_targets,updated_at');
-        try { if (!r3.error && (r3.data || []).length) _profNoteAck(r3.data[0]); } catch (e) {}
+        var r3 = await _farmPart(fid, { budget_cat_targets: b.catTargets });
         if (r3.error) console.warn('Budgets: category targets not saved - add farms.budget_cat_targets. (' + (r3.error.message || r3.error) + ')');
         else _budFarmNote('budget_cat_targets', b.catTargets);
       }
       /* -371 D1: which financial years are locked as the bank copy. */
       if (CAN_BUDGET_LOCK && b.locked && typeof b.locked === 'object' && _budFarmDiffers('budget_locked', b.locked)) {
         { let was = _budJ(b.locked), m = await _budFarmMerge(fid, 'budget_locked', _jcopy(b.locked)); b.locked = _merge3(JSON.parse(was), b.locked, m); }   /* -487: with anything typed meanwhile */
-        var r5 = await client().from('farms').update({ budget_locked: b.locked }).eq('id', fid).select('budget_locked,updated_at');
-        try { if (!r5.error && (r5.data || []).length) _profNoteAck(r5.data[0]); } catch (e) {}
+        var r5 = await _farmPart(fid, { budget_locked: b.locked });
         if (r5.error) console.warn('Budgets: lock not saved - add farms.budget_locked. (' + (r5.error.message || r5.error) + ')');
         else _budFarmNote('budget_locked', b.locked);
       }
       /* -373: the HMRC payments the farmer has marked paid on the Tax home. */
       if (CAN_TAX_PAID && global.ST && global.ST.taxPaid && typeof global.ST.taxPaid === 'object' && _budFarmDiffers('tax_paid', global.ST.taxPaid)) {
         { let was = _budJ(global.ST.taxPaid), m = await _budFarmMerge(fid, 'tax_paid', _jcopy(global.ST.taxPaid)); global.ST.taxPaid = _merge3(JSON.parse(was), global.ST.taxPaid, m); }   /* -487: with anything typed meanwhile */
-        var r6 = await client().from('farms').update({ tax_paid: global.ST.taxPaid }).eq('id', fid).select('tax_paid,updated_at');
-        try { if (!r6.error && (r6.data || []).length) _profNoteAck(r6.data[0]); } catch (e) {}
+        var r6 = await _farmPart(fid, { tax_paid: global.ST.taxPaid });
         if (r6.error) console.warn('Tax: payments marked paid not saved - add farms.tax_paid. (' + (r6.error.message || r6.error) + ')');
         else _budFarmNote('tax_paid', global.ST.taxPaid);
       }
@@ -3992,6 +4000,20 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     });
     return out;
   }
+  /* -489: the budget, the tax plan and the phone's money figures are written to the farm's row on their own, often by the app itself. The
+     row's new version is noted only if this device had seen the one before: noting it regardless made the next settings save think it was
+     up to date, and it sent its older settings over another device's. The figures themselves are always saved. */
+  async function _farmPart(fid, vals){
+    var cols = Object.keys(vals).concat(['updated_at']).join(','), ack = _profAckGet(), r, row;
+    if(ack && ack.updated_at){
+      r = await client().from('farms').update(vals).eq('id', fid).eq('updated_at', ack.updated_at).select(cols);
+      if(r.error) return r;
+      if((r.data || []).length){ try{ _profNoteAck(r.data[0]); }catch(e){} return r; }
+    }
+    r = await client().from('farms').update(vals).eq('id', fid).select(cols);
+    try{ if(!r.error && (r.data || []).length){ row = Object.assign({}, r.data[0]); if(ack && ack.updated_at) delete row.updated_at; _profNoteAck(row); } }catch(e){}
+    return r;
+  }
   /* One statement: send the changed fields, read back what the server kept. */
   async function _profWrite(fid, payload){
     var keys = Object.keys(payload);
@@ -4306,8 +4328,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   const taxPlan = {
     async save(plan){
       const fid=farm.active(); if(!fid || !CAN_TAX_PLAN || !plan) return false;
-      const r=await client().from('farms').update({ tax_plan: plan }).eq('id', fid).select('tax_plan,updated_at');
-      try { if (!r.error && (r.data || []).length) _profNoteAck(r.data[0]); } catch (e) {}
+      const r=await _farmPart(fid, { tax_plan: plan });
       if(r.error){ console.warn('Tax plan not saved - run tools/uk-414-tax-calendar.sql. (' + (r.error.message || r.error) + ')'); return false; }
       return true;
     }
@@ -4316,8 +4337,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   const homeMoney = {
     async save(snap){
       const fid=farm.active(); if(!fid || !CAN_HOME_MONEY || !snap) return false;
-      const r=await client().from('farms').update({ home_money: snap }).eq('id', fid).select('home_money,updated_at');
-      try { if (!r.error && (r.data || []).length) _profNoteAck(r.data[0]); } catch (e) {}
+      const r=await _farmPart(fid, { home_money: snap });
       if(r.error){ console.warn('Phone money figures not saved - run tools/uk-415-home-money.sql. (' + (r.error.message || r.error) + ')'); return false; }
       return true;
     }
@@ -5154,6 +5174,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   /* -400: every write asked for, per area, counted - so a read started BEFORE a write was asked for can tell it is
      no longer the server's copy after that write (load.take). */
   var _areaEpoch = Object.create(null);
+  var _NOT_REC = { settings: 1, remind: 1 };   /* -489: not records: a clear keeps them */
   function _queue(area, run, o){
     o = o || {};
     _areaEpoch[area] = (_areaEpoch[area] || 0) + 1;
@@ -5164,7 +5185,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       var u = _unsentRead();
       if(o.op && !opId){
         opId = 'op' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-        u.ops.push({ id: opId, area: area, mod: o.op.mod, method: o.op.method, args: o.op.args, tries: 0 });
+        u.ops.push({ id: opId, area: area, mod: o.op.mod, method: o.op.method, args: o.op.args, tries: 0, ts: Date.now() });
         _unsentWrite(u);
       } else if(!o.op && !o.catchup){ u.areas[area] = Date.now(); _unsentWrite(u); }   /* -466 (UK-034): the time of the latest change waiting to go */
       else if(!o.op && !u.areas[area]){ u.areas[area] = true; _unsentWrite(u); }
@@ -5174,12 +5195,13 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     _syncEmit();
     var job = (gated ? _syncGate() : Promise.resolve()).then(function(){
       if(gated){ L.waiting--; L.running++; }
-      var r = L.tail.then(function(){ return run(); });
+      var r = L.tail.then(function(){ return o.catchup ? run() : _clearedGate().then(function(gone){ return gone ? _CLEARED : run(); }); });   /* -489 */
       L.tail = r.then(_syncNoop, _syncNoop);
       return r;
     });
     return job.then(function(v){
       L.running--;
+      if(v === _CLEARED){ _syncEmit(); return null; }   /* -489: held, still marked unsent; the refresh below asks the farmer */
       if(v === false) _syncFailed(area, L, { message: 'not saved' }, opId, 'refused');
       else _syncDone(area, L, opId);
       return v;
@@ -5188,6 +5210,17 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       _syncFailed(area, L, e, opId);
       throw e;
     });
+  }
+  /* -489: a tab that is never left does not refresh, and a save of fuel or workers sends the whole list. So before a save goes, ask (at
+     most every 10 s) whether the farm was cleared on another device; if it was, nothing is sent and the page clears or asks. */
+  var _CLEARED = {}, _clr = { fid: null, t: 0, p: null };
+  function _clearedGate(){
+    var fid = farm.active(), own = global.__aiDataOwner; if(!fid || !own || !own.farm || _noClearedAt) return Promise.resolve(false);
+    if(_clr.fid !== fid || Date.now() - _clr.t > 10000){ _clr.fid = fid; _clr.t = Date.now(); _clr.p = farm.clearedAt(fid); }
+    return _clr.p.then(function(at){ own = global.__aiDataOwner;
+      if(!at || !own || String(own.cleared || '') === String(at)) return false;
+      try{ if(typeof global.aiClearedRefresh !== 'function') return false; global.aiClearedRefresh(); }catch(e){ return false; }
+      return true; });
   }
   function _syncDone(area, L, opId){
     _syncLastOk = Date.now();
@@ -5373,6 +5406,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   };
   budget.flush = function () { return _budDeb.timer ? _budGo() : Promise.resolve(); };
   budget.pending = function () { return !!_budDeb.timer; };
+  budget.drop = function () { if (_budDeb.timer) { clearTimeout(_budDeb.timer); _budDeb.timer = null; } _budDeb.arg = null; _budDeb.waiters.splice(0).forEach(function (w) { w.res(null); }); };   /* -489 */
   try { global.addEventListener && global.addEventListener('pagehide', function () { try { budget.flush(); } catch (e) {} }); } catch (e) {}
   _syncWrap('assets',    'asset',     asset,       'add',    true);
   _syncWrap('assets',    'asset',     asset,       'update', true);
@@ -5461,6 +5495,12 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       });
       return Promise.all(jobs).then(function(){ _syncCatching = false; _syncEmit(); });
     },
+    /* -489: is anything waiting that was changed after this moment? (a mark with no time counts as after) */
+    unsentSince(ms){ var u = _unsentRead(), late = function(t){ return typeof t !== 'number' || t > ms; };
+      return Object.keys(u.areas).some(function(a){ return !_NOT_REC[a] && late(u.areas[a]); }) || u.ops.some(function(x){ return !_NOT_REC[x.area] && late(x.ts); }); },
+    /* -489: the farm was cleared elsewhere: nothing this tab remembers of the server, or still had to send, stands any more */
+    forgetFarm(){ try{ budget.drop(); }catch(e){} var u = _unsentRead(), k = {}; Object.keys(u.areas).forEach(function(a){ if(_NOT_REC[a]) k[a] = u.areas[a]; });
+      sync.discardUnsent(); _srvForget(); _unsentWrite({ areas: k, ops: [] }); },
     /* The device holds another account's or another farm's records: never send them. */
     discardUnsent(){ try{ var k = _unsentKey(); if(k) localStorage.removeItem(k); }catch(e){} try{ _profAckClear(); }catch(e){} },
     retryAll(){

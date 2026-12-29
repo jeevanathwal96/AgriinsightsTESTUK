@@ -437,7 +437,7 @@
   function _voGuard(ev){
     if (!_viewOnly) return;
     var t = ev.target;
-    try { if (t && t.closest && (t.closest('#ai-vo-chip') || t.closest('#ai-auth') || t.closest('#sw-update-notice'))) return; } catch (e) {}
+    try { if (t && t.closest && (t.closest('#ai-vo-chip') || t.closest('#ai-auth') || t.closest('#sw-update-notice') || t.closest('#app-dlg-bg'))) return;   /* -489: the cleared-farm question is asked during the load */ } catch (e) {}
     if (ev.type === 'keydown' && _VO_KEYS_OK[ev.key] && !ev.ctrlKey && !ev.metaKey && !ev.altKey) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
     if (ev.type === 'focusin') { try { if (t && t.blur) t.blur(); } catch (e) {} return; }
@@ -616,6 +616,9 @@ function _sessionUid(){
     });
   }
 
+  /* -489: was the farm cleared after the copy in this tab was loaded? The time travels with the copy, not with the browser: two tabs share a browser. */
+  function _clearedSince(at) { var o = window.__aiDataOwner; return !!(at && o && o.farm && String(o.cleared || '') !== String(at)); }
+
   function hydrate(opts) {
     opts = opts || {};
     var isNewFarm = false, needOnboarding = false, activeRow = null;
@@ -694,7 +697,11 @@ function _sessionUid(){
         /* Unsent changes on this device belong to another account or farm: never send them. */
         try { if (window.AI && AI.sync) AI.sync.discardUnsent(); } catch(e){}
         try { if (typeof window.aiAccountReset === 'function') window.aiAccountReset(); } catch(e){}
+      } else if (_clearedSince(activeRow && activeRow.cleared_at) && typeof window.aiFarmCleared === 'function') {
+        return window.aiFarmCleared(activeRow.cleared_at);   /* -489 */
       }
+    }).then(function () {
+      var fid = AI.farm.active(), uid = _sessionUid();
       try { localStorage.setItem('ai_uk_state_uid', uid || ''); localStorage.setItem('ai_uk_state_farm', fid || ''); } catch(e){}
       /* -400 (B9): the asset, loan and relational READS start now, beside the finance core (each
          waits only for the column probe, the category maps and this device's own copy). Areas
@@ -926,7 +933,7 @@ function _sessionUid(){
       } catch (e) {}
       /* -400 (D2): the data in memory is now this account's farm - stamp the saved copy with it, so the next open
          can show it straight away (and only to this account, on this farm). */
-      try { window.__aiDataOwner = { uid: _sessionUid(), farm: AI.farm.active() }; if (typeof window.saveState === 'function') window.saveState(); } catch (e) {}
+      try { window.__aiDataOwner = { uid: _sessionUid(), farm: AI.farm.active(), cleared: (activeRow && activeRow.cleared_at) || null }; if (typeof window.saveState === 'function') window.saveState(); } catch (e) {}
       try { window.__aiBootRenderDeferred = false; } catch (e) {}
       try {
         /* -400: figures already on screen are redrawn where the farmer is, not moved to the dashboard */
@@ -1023,7 +1030,10 @@ function _sessionUid(){
 
   // ---- Tier-1 cross-device: re-pull from the cloud when the app regains focus ----
   var _lastRefresh = 0, _refreshing = false;
-  function refreshFromCloud(){
+  /* -489: a save found the farm cleared elsewhere. Now, or as soon as the farmer is out of the box or window they are in. */
+  var _clearedT = null;
+  window.aiClearedRefresh = function(){ if (_clearedT) return; (function go(){ _clearedT = null; if (refreshFromCloud(true) !== true) _clearedT = setTimeout(go, 1500); })(); };
+  function refreshFromCloud(now){
     if (window.__AI_GUEST) return;                                            // guest demo: never pull account data into the sandbox
     if (_refreshing) return;
     if (navigator.onLine === false) return;                                   // offline: outbox handles it
@@ -1031,16 +1041,18 @@ function _sessionUid(){
     var ae = document.activeElement;                                          // don't yank data mid-edit
     if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
     try { if (document.querySelector('[id$="-bg"].on')) return; } catch(e){}  // a modal is open
-    if (Date.now() - _lastRefresh < 20000) return;                           // debounce ~20s
+    if (now !== true && Date.now() - _lastRefresh < 20000) return;                           // debounce ~20s
     _refreshing = true; _lastRefresh = Date.now();
-    try { if (window.flushTxnOutbox) window.flushTxnOutbox(); } catch(e){}    // push local writes first
     /* Push what is waiting, WAIT for it to land, and only then load. Loading while saves
        were still on their way copied the server's older copy over the farmer's change.
        hydrate() also sends anything an earlier session never sent, and never loads over an
        area that still has something unsent. Before the first load has finished nothing is
        pushed here: those saves wait for that load, and waiting on them would never end. */
+    /* -489: asked first: a farm cleared elsewhere is not sent this tab's old records; hydrate() below clears them here too */
+    Promise.resolve(AI.farm.clearedAt ? AI.farm.clearedAt() : null).then(function(at){
     var pushes = [];
-    try {
+    if (!_clearedSince(at)) try {
+      if (window.flushTxnOutbox) window.flushTxnOutbox();    // push local writes first
       if (!(AI.sync && !AI.sync.isOpen())) {
         if (AI.profile && window.ST) pushes.push(AI.profile.save(ST).catch(function(){}));
         if (AI.loans && window.ST_LOANS) pushes.push(AI.loans.saveAll(ST_LOANS).catch(function(){}));
@@ -1051,11 +1063,12 @@ function _sessionUid(){
         if (AI.workers && window.ST_WORK) pushes.push(AI.workers.saveAll(ST_WORK).catch(function(){}));
       }
     } catch(e){}
-    Promise.all(pushes)
+    return Promise.all(pushes); })
       .then(function(){ return (AI.sync && AI.sync.idle) ? AI.sync.idle(15000) : null; })
       .then(function(){ return hydrate({silent:true}); })
       .catch(function(){})
       .then(function(){ _refreshing = false; });
+    return true;
   }
   window.refreshFromCloud = refreshFromCloud;
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) refreshFromCloud(); });
