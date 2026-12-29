@@ -238,7 +238,7 @@
     if (!on()) { el.innerHTML = ''; return; }
     var c = typeof W.susCompute === 'function' ? W.susCompute() : null;
     if (!c || c.loading) { el.innerHTML = '<div class="sus-card"><p class="sus-mini">Loading the legal tables…</p></div>'; return; }
-    if (c.blocked === 'ni') { el.innerHTML = '<div class="sus-card"><b>Northern Ireland is not in the pilot yet.</b></div>'; return; }
+    if (c.blocked === 'ni') { el.innerHTML = '<div class="sus-card"><b>Sustainability isn’t ready for Northern Ireland yet.</b></div>'; return; }
     if (c.missing || c.refused) { el.innerHTML = '<div class="sus-card"><b>Set the farm’s nation in Settings first.</b></div>'; return; }
     var h = '<div class="sus-ls">';
     h += '<div class="sus-card"><h3>Your register</h3><p class="sus-mini">Download your cattle register (the CTS “Cattle on Holding” spreadsheet or the ScotEID export) or your flock or herd software’s file as a CSV and add it here. It never changes your figures: Livestock stays the one source. Where the two differ, one card says so and you decide. Nothing is sent anywhere, and we never report to BCMS, LIS, ScotEID, APHIS or EIDCymru.</p></div>';

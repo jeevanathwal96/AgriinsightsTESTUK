@@ -174,7 +174,7 @@
       var lt = 0; R.lime.forEach(function (x) { if (x.tonnes > 0) lt += x.tonnes; }); if (lt) put('lime.t', Math.round(lt * 10) / 10, 't', 'Crops, Inputs');
       var lit = 0; R.fuelRows.forEach(function (f) { lit += f.litres; }); var fg = R.gaps.some(function (g) { return g.area === 'Fuel' && g.holds; });
       if (lit) put('fuel.diesel_l', Math.round(lit), 'litres', R.fuelFrom === 'log' ? 'Litres issued in the fuel log' : 'Fuel bills in Money', fg ? 'part' : R.fuelFrom === 'log' || R.fuel.some(function (f) { return f.est; }) ? 'estimate' : 'records');
-      if (R.fp.energy.gridKwh) put('elec.kwh', Math.round(R.fp.energy.gridKwh), 'kWh', 'Electricity bills in Money', R.elecNoKwh ? 'part' : 'records');
+      if (R.fp.energy.gridKwh) put('elec.kwh', Math.round(R.fp.energy.gridKwh), 'kWh', R.elecUse && R.elecUse.from !== 'bills' ? 'Supplier’s usage file' : 'Electricity bills in Money', R.elecNoKwh ? 'part' : 'records');
       if (R.solar && R.solar.generatedKwh) put('solar.kwh', Math.round(R.solar.generatedKwh), 'kWh', 'Solar readings');
     }
     var sp = (c.inputs && c.inputs.manureMoves || []).filter(function (m) { return m.kind === 'spread'; }).length; if (sp) put('manure.organic', pl(sp, 'spreading record'), '', 'Livestock, Manure');

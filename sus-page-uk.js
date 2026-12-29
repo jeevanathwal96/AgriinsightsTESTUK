@@ -169,7 +169,7 @@
     if (data.settings && typeof data.settings === 'object') { var keep = s.settings || {}; s.settings = Object.assign({}, data.settings); if (keep._local) s.settings._local = keep._local;
       if (s.settings.asks === undefined) { if (keep.asks) s.settings.asks = keep.asks; else delete s.settings.asks; }   /* Phase 5: no asks column on the server yet: keep this device's answers */
       /* -439-sus6: the farm facts column (sus_settings.farm_facts, uk-sus6) may not be there yet: keep this device's answers */
-      ['lambingMonth', 'assumeEmptied', 'weeksFrom', 'assumeAnMfg', 'wfpSoil', 'washAsk', 'washM3Wk', 'yardM2', 'lambsPerEwe', 'rentedIn', 'notCountHa', 'nvzSeen', 'gapLitres', 'gapKind', 'fuelUse', 'gapNone'].forEach(function (k) { if (s.settings[k] === undefined && keep[k] !== undefined) s.settings[k] = keep[k]; }); }
+      ['lambingMonth', 'assumeEmptied', 'weeksFrom', 'assumeAnMfg', 'wfpSoil', 'washAsk', 'washM3Wk', 'yardM2', 'lambsPerEwe', 'rentedIn', 'notCountHa', 'nvzSeen', 'gapLitres', 'gapKind', 'fuelUse', 'gapNone', 'meterKwh', 'elecPick'].forEach(function (k) { if (s.settings[k] === undefined && keep[k] !== undefined) s.settings[k] = keep[k]; }); }
     Object.keys(data.tables || {}).forEach(function (k) {
       var srv = data.tables[k]; if (!Array.isArray(srv) || !Array.isArray(s[k])) return;
       var gone = {}; (s.gone[k] || []).forEach(function (id) { gone[String(id)] = 1; });
@@ -515,7 +515,7 @@
     /* -473 (S7, owner pick a): the "Pilot" label stays for signed-in pilot farms, never on the sample farm */
     var plb = document.getElementById('sus-pilot'); if (plb) plb.hidden = !!(typeof W.d8IsDemo === 'function' && W.d8IsDemo());
     var ysl = document.getElementById('sus-yearslot'); if (ysl) ysl.innerHTML = '';   /* the health view puts the year picker back */
-    if (!on()) { el.innerHTML = '<div class="sus-card"><b>Sustainability is not switched on for this farm yet.</b><p class="sus-mini">It is in a pilot with a few farms.</p></div>'; return; }
+    if (!on()) { el.innerHTML = '<div class="sus-card"><b>Sustainability is switched off in this browser.</b></div>'; return; }
     var c = compute();
     if (!c || c.loading) { el.innerHTML = '<div class="sus-card"><p class="sus-mini">Loading the legal tables…</p></div>'; return; }
     try { if (typeof W.d8SusTargets === 'function' && W.d8SusTargets()) { _cache.key = null; c = compute(); } } catch (er) {}   /* -473 (S3): the sample's targets, from its own baseline */
@@ -523,7 +523,7 @@
     var hb = document.querySelector('#pg-sustain [data-sa="profile"]'); if (hb) hb.style.display = (c.blocked === 'ni') ? 'none' : '';
     /* release 3: the main button shares records; "Print manure report" sits with the manure figures. It goes where it would lead nowhere. */
     var sb = document.getElementById('sus-share'); if (sb) sb.style.display = c.blocked === 'ni' || !c.h || (W._susHealthUi && W._susHealthUi.tab === 'ask') ? 'none' : '';
-    if (c.blocked === 'ni') { el.innerHTML = '<div class="sus-card"><b>Northern Ireland is not in the pilot yet.</b><p class="sus-mini">The Northern Ireland tables are being checked again against the new Nutrients Action Programme before they are shown to a farm.</p></div>'; return; }
+    if (c.blocked === 'ni') { el.innerHTML = '<div class="sus-card"><b>Sustainability isn’t ready for Northern Ireland yet.</b><p class="sus-mini">The Northern Ireland tables are being checked again against the new Nutrients Action Programme before they are shown to a farm.</p></div>'; return; }
     if (c.missing === 'nation') { el.innerHTML = '<div class="sus-card"><b>Which nation is the farm in?</b><p class="sus-mini">The rules differ in England, Wales, Scotland and Northern Ireland. Set the region in Settings.</p><button class="btn-sec" onclick="nav(\'settings\')">Open Settings</button></div>'; return; }
     if (c.refused) { el.innerHTML = '<div class="sus-card"><p class="sus-mini">Nothing to show yet.</p></div>'; return; }
     _compact = !!c.h;
@@ -635,7 +635,7 @@
     if (!on()) { el.innerHTML = ''; return; }
     var c = compute();
     if (!c || c.loading) { el.innerHTML = '<div class="sus-card"><p class="sus-mini">Loading the legal tables…</p></div>'; return; }
-    if (c.blocked === 'ni') { el.innerHTML = '<div class="sus-card"><b>Northern Ireland is not in the pilot yet.</b></div>'; return; }
+    if (c.blocked === 'ni') { el.innerHTML = '<div class="sus-card"><b>Sustainability isn’t ready for Northern Ireland yet.</b></div>'; return; }
     if (c.missing || c.refused) { el.innerHTML = '<div class="sus-card"><b>Set the farm’s nation in Settings first.</b></div>'; return; }
     var mw = manureWords(c), h = '<div class="sus-ls">';
     h += '<div class="sus-card sus-head"><div><span class="sus-k">Manure nitrogen' + (c.nvz.inNvz === false ? '' : ' limit') + ', ' + c.year + '</span><b class="sus-big">' + e(mw.big) + '</b><p class="sus-mini">' + e(mw.line) + '</p></div>' + stPill(mw.st) + '</div>';
@@ -733,7 +733,7 @@
     });
     if (c.inputs.herds.some(function (x) { return EN().herdKind(x.type) === 'ewes'; })) {
       h += '<div class="sus-hr"><b>Ewes</b><div class="sus-q"><span class="sus-ql">When does lambing usually start?</span><select data-sf="lambing" aria-label="Lambing month"><option value="">Not answered</option>' + MONTHS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (+st.lambingMonth === i + 1 ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>' +
-        '<p class="sus-mini">' + (st.lambingMonth ? 'Lambs are dated from 1 ' + MONTHS[st.lambingMonth - 1] + '.' : 'Not answered yet: lambs counted from 1 April.') + ' Lambs and rams are not housed.</p></div>' +
+        '<p class="sus-mini">' + (st.lambingMonth ? 'Lambs are dated from 1 ' + MONTHS[st.lambingMonth - 1] + '.' : 'Not answered yet: lambs counted from 1 April.') + ' Lambs and rams are not housed.</p>' + (W.susBills ? W.susBills.lambHtml(c.inputs.herds.filter(function (x) { return EN().herdKind(x.type) === 'ewes'; }), st.lambingMonth) : '') + '</div>' +
         (st.lambingMonth ? '<div class="sus-q"><span class="sus-ql">Do the ewes come in to lamb?</span>' + seg('ewesin', st.ewesIn || '', [['yes', 'Yes'], ['no', 'No, they lamb outside']], 'Ewes housed to lamb') + '<p class="sus-mini">' + (st.ewesIn === 'yes' ? 'Counted as housed for 42 days before lambing (UK inventory).' : st.ewesIn === 'no' ? 'Not counted as housed.' : 'Not answered yet: counted as housed for 42 days before lambing (UK inventory) until you say.') + '</p></div>' : '') +
         (c.inputs.herds.some(function (x) { return EN().herdKind(x.type) === 'ewes' && !((x.classes || []).some(function (k) { return k.k === 'lambs' && Number(k.n) > 0; })); }) ?   /* -447: only where no lambs are counted */
         '<div class="sus-q"><label class="sus-f"><span>Lambs reared per ewe</span><input type="number" min="0" max="4" step="0.05" data-sf="lpe" value="' + e(st.lambsPerEwe != null ? st.lambsPerEwe : '') + '" placeholder="e.g. 1.5"></label><p class="sus-mini">' + (st.lambsPerEwe != null ? 'Lambs at foot counted from lambing to 6 months old.' : 'Not answered yet: lambs at foot are not counted in the carbon footprint' + (nationKey() === 'N' ? ' or the manure figure' : '') + '.') + '</p></div>' : '') + '</div>';
@@ -1350,7 +1350,7 @@
       return { tier: 'legal', sev: w < 0 ? 92 : (w <= 14 ? 78 : 62), nm: j.title, lead: j.title, sub: j.why,
                st: full ? 'full around ' + D(j.fullBy) : j.dueIn == null ? 'no date' : j.dueIn < 0 ? pl(-j.dueIn, 'day') + ' over' : j.dueIn === 0 ? 'due today' : 'in ' + pl(j.dueIn, 'day'),
                when: full ? Math.max(0, EN()._util.daysBetween(c.today, j.fullBy)) : w, cta: j.area === 'crops' ? 'Open crops' : 'Open livestock', action: function () { goTo(j.cta); } };
-    }));
+    }), W.susBills ? W.susBills.monthly(c) : []);
   }
   function inventoryFiled(year) {
     if (!on()) return false; var s = S(); if (!s) return false;
@@ -1711,9 +1711,10 @@
     ciWire();
   }
   /* read the block; check the closed period and the urea rule for every field ticked. One engine function decides. */
-  function ciRead(landIds, date, product, editId) {
+  /* vals: the same answers given by a fertiliser bill (sus-bills-uk.js) instead of the Crops form */
+  function ciRead(landIds, date, product, editId, vals) {
     if (!on()) return {};
-    var v = function (id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+    var v = function (id) { if (vals) return vals[id] == null ? '' : String(vals[id]).trim(); var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
     var type = v('ci-n-type'), app = v('ci-n-app');
     if (!type) return { err: 'Fertiliser or manure? Choose one in the nitrogen box' };
     if (!app) return { err: 'Spread on the field, or bought for the store?' };
@@ -1752,8 +1753,8 @@
     if (worst === 'warn') {
       var why = v('ci-n-why');
       if (splitNeeded(out0.per || [], out0.reasons) && why !== 'none') return { ask: SPLIT_WORDS };
-      if (!why) return { ask: msgs[0] + ' Choose why in "If this date is in a closed period, why?"; it is saved either way, as the law asks.' };
-      var bad = whyNotFor(why, out0.reasons, org ? 'this manure' : 'this fertiliser'); if (bad) { fillWhy('ci-n-why', out0.reasons); return { ask: bad }; }
+      if (!why) return { ask: msgs[0] + ' Choose why in "If this date is in a closed period, why?"; it is saved either way, as the law asks.', reasons: out0.reasons };
+      var bad = whyNotFor(why, out0.reasons, org ? 'this manure' : 'this fertiliser'); if (bad) { if (!vals) fillWhy('ci-n-why', out0.reasons); return { ask: bad, reasons: out0.reasons }; }
       nut.closedReason = why; var wl = (out0.reasons || []).filter(function (o) { return o.id === why; }).map(function (o) { return [o.id, o.label]; })[0];
       out.warn = msgs.join('\n') + (why === 'crop_exception' && out0.over ? '\n\nOver the limit: ' + out0.over.join(' ') : '') + '\n\nYour reason: ' + (wl ? wl[1] : why) + '. It is saved with this warning.';
     }

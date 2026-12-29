@@ -77,7 +77,7 @@
         else if (gapY(y) && amt0 > 0) (out.gaps[y] = out.gaps[y] || []).push({ area: 'fuel', key: GP.billKeys(t)[0], date: d, desc: ds, amt: amt0, fuel: fk ? fk[0] : null, litres: l || null, needLitres: !l, needKind: !fk });
       }
       else if (cat === 'Electricity') { var kw = /^kwh$/i.test(String(t.unit || '').trim()) && Number(t.qty) > 0 ? Number(t.qty) : null;
-        (out.elec[y] = out.elec[y] || []).push({ date: d, desc: String(t.desc || '').slice(0, 80), amt: amt0, kwh: kw });
+        (out.elec[y] = out.elec[y] || []).push({ key: GP ? GP.billKeys(t)[0] : null, date: d, desc: String(t.desc || '').slice(0, 80), amt: amt0, kwh: kw });
         if (gapY(y) && !kw && amt0 > 0) (out.gaps[y] = out.gaps[y] || []).push({ area: 'elec', key: GP.billKeys(t)[0], date: d, desc: String(t.desc || '').slice(0, 80), amt: amt0 }); }
       else if (/^fertili[sz]er/i.test(cat)) out.fertGbp[y] = (out.fertGbp[y] || 0) + amt0;
       else if (cat === 'Animal Feed') { out.feedGbp[y] = (out.feedGbp[y] || 0) + (Number(t.amt) || 0); var u = String(t.unit || '').toLowerCase(), q = Number(t.qty), tn = q > 0 ? (/^(t|tonne|tonnes|ton)$/.test(u) ? q : /^kg$/.test(u) ? q / 1000 : null) : null;
@@ -86,6 +86,7 @@
     ((W.ST_FUEL && W.ST_FUEL.issues) || []).forEach(function (i) { if (!i || !(Number(i.litres) > 0) || !/^\d{4}/.test(String(i.date || ''))) return; var y = String(i.date).slice(0, 4); out.fuelLog[y] = (out.fuelLog[y] || 0) + Number(i.litres); (out.fuelLogRows = out.fuelLogRows || []).push([String(i.date), Number(i.litres)]); });
     var s = ap.S(); (s ? s.solar : []).forEach(function (r) { if (!r || !/^\d{4}(-\d{2})?$/.test(String(r.period || ''))) return; var y = r.period.slice(0, 4);
       (out.solar[y] = out.solar[y] || []).push({ id: r.id, period: r.period, gen: num(r.genKwh) || 0, exp: num(r.expKwh) || 0 }); });
+    if (W.susBills && !W.susBills.off()) { out.meter = W.susBills.monthsOf(st0.meterKwh); out.elecPick = st0.elecPick || {}; }   /* release 5: kWh by month from a usage file */
     var cc = W.ST_CROP && W.ST_CROP.compliance;
     out.water = cc ? { readings: (cc.waterReadings || []).map(function (r) { return { date: r.date, m3: r.m3 }; }), licence: cc.waterLicence || '', authorised: num(cc.waterAuthorised) } : null;
     out.hab = (s ? s.habitats : []).filter(function (h) { return h && !h.removed; }).map(function (h) { return { id: h.id, kind: h.kind, name: h.name || '', length_m: h.lengthM, area_ha: h.areaHa, land: h.land, photo: !!h.photo }; });
@@ -117,7 +118,9 @@
     var log = P.fuelLog[y] || 0, isD = function (f) { return f === 'gas_oil' || f === 'diesel'; }, billed = 0; fuel.forEach(function (f) { if (isD(f.fuel)) billed += f.litres; });
     var open = (P.gaps[y] || []).some(function (g) { return g.area === 'fuel' && (g.needKind || isD(g.fuel)); }), use = P.fuelUse[y] || null, logAsk = !use && open && log > billed * 1.1 && !W.SUS_GAPS_OFF;
     if (log > 0 && (use === 'log' || logAsk || (!fuel.length && use !== 'bills'))) { fuelRows = fuelRows.filter(function (f) { return !isD(f.fuel); }).concat([{ litres: log, fuel: 'gas_oil', assumed: true, from: 'log' }]); fuelFrom = 'log'; }
-    var kwh = 0, noK = 0, gbpE = 0; elec.forEach(function (b) { if (b.kwh > 0) kwh += b.kwh; else if (b.amt > 0 || !W.susGaps) noK++;   /* -483: a refund is not a bill without its kWh */ gbpE += b.amt; });
+    /* release 5: a month is a usage file or bills, never both */
+    var eu = P.meter && W.susBills ? W.susBills.elecUse(elec, P.meter, (P.elecPick || {})[y] || null, y, c.today) : null; if (eu) { eu.dropKeys = {}; elec.forEach(function (b, i) { if (eu.drop[i]) eu.dropKeys[b.key] = 1; }); }
+    var kwh = eu ? eu.kwh : 0, noK = 0, gbpE = 0; elec.forEach(function (b, i) { gbpE += b.amt; if (eu && eu.drop[i]) return; if (b.kwh > 0) kwh += b.kwh; else if (b.amt > 0 || !W.susGaps) noK++;   /* -483: a refund is not a bill without its kWh */ });
     var so = solarFor(P.solar[y]);
     var fp = E.footprint({ nation: c.nation, year: y, today: c.today, method: null, rainMm: inp.rainNormal || null, assume: inp.assume || {},
       stock: { herds: inp.herds, animals: inp.animals, moves: inp.moves, batches: inp.batches, counts: inp.counts, opts: inp.opts, housing: inp.housing },
@@ -137,8 +140,8 @@
     var ha = c.grossHa || c.holdingHa || null, fN = 0; fert.forEach(function (r) { if (r.kgN > 0) fN += r.kgN; });
     /* -440 (UX-33): organic manure spread in the year (the NVZ record rows: Crops inputs and Livestock spreading), so the one N headline includes it */
     var oN = 0; ((c.n && c.n.rec && c.n.rec.rows) || []).forEach(function (r) { if (r && /organic/i.test(String(r.type || '')) && String(r.date || '').slice(0, 4) === String(y) && r.kgN > 0) oN += r.kgN; });
-    var any = fert.length || lime.length || fuel.length || elec.length || feed.length || (P.fuelLog[y] > 0) || (so && so.generatedKwh > 0);
-    var out = { fp: fp, y: y, perHa: ha && fp.total ? fp.total / ha : null, ha: ha, fert: fert, lime: lime, fuel: fuel, fuelRows: fuelRows, fuelFrom: fuelFrom, logAsk: logAsk, dieselBilled: billed, fuelLog: log, elec: elec, elecGbp: gbpE, elecNoKwh: noK, feed: feed, solar: so,
+    var any = !!eu || fert.length || lime.length || fuel.length || elec.length || feed.length || (P.fuelLog[y] > 0) || (so && so.generatedKwh > 0);
+    var out = { fp: fp, y: y, perHa: ha && fp.total ? fp.total / ha : null, ha: ha, fert: fert, lime: lime, fuel: fuel, fuelRows: fuelRows, fuelFrom: fuelFrom, logAsk: logAsk, dieselBilled: billed, fuelLog: log, elec: elec, elecGbp: gbpE, elecNoKwh: noK, elecUse: eu, feed: feed, solar: so,
              nHa: P.farmedHa > 0 && fN > 0 ? fN / P.farmedHa : (fN > 0 ? null : 0), fN: fN, oN: oN, allHa: P.farmedHa > 0 && (fN + oN) > 0 ? (fN + oN) / P.farmedHa : null, hasRecords: !!(any || oN) };
     /* -483: one list of what is missing; the sentences come from it */
     out.gaps = []; if (W.susGaps && !W.SUS_GAPS_OFF) { out.gaps = W.susGaps.yearGaps(P, y, out, c.today); fp.missing = fp.missing.filter(function (m) { return !/^(fuel|electricity):/.test(m); }).concat(out.gaps.map(function (g) { return g.area.toLowerCase() + ': ' + g.words; })); }
@@ -148,6 +151,7 @@
     var y = Y - 1, md = c.today.slice(5), Q = Object.assign({}, P), upTo = function (x) { return String(x.date || '').slice(5, 10) <= md; };
     ['fert', 'lime', 'fuel', 'elec', 'feed', 'gaps'].forEach(function (k) { Q[k] = Object.assign({}, P[k]); if (Q[k][y]) Q[k][y] = Q[k][y].filter(upTo); });
     var lg = 0; (P.fuelLogRows || []).forEach(function (r) { if (r[0].slice(0, 4) === String(y) && r[0].slice(5, 10) <= md) lg += r[1]; }); Q.fuelLog = Object.assign({}, P.fuelLog); Q.fuelLog[y] = lg;
+    if (P.meter) { Q.meter = Object.assign({}, P.meter); Object.keys(Q.meter).forEach(function (k) { if (k.slice(0, 4) === String(y) && k.slice(5, 7) >= md.slice(0, 2)) delete Q.meter[k]; }); }   /* whole months only, as this year has */
     var mo = (P.solar[Y] || []).filter(function (r) { return r.period.length === 7; }).map(function (r) { return r.period.slice(5); });   /* the months read this year, no others */
     Q.solar = Object.assign({}, P.solar); Q.solar[y] = (P.solar[y] || []).filter(function (r) { return r.period.length === 7 && mo.indexOf(r.period.slice(5)) >= 0; });
     var R = yearFp(c, Q, y); return R.hasRecords ? R : { fp: { total: null, src: {}, energy: {} } };
@@ -365,7 +369,7 @@
     /* 5. energy */
     var en = fp.energy, sh = en.solarShare;
     out.push({ k: 'e', n: 'Energy', big: R.elecNoKwh ? (en.gridKwh ? 'At least ' + N(en.gridKwh) + ' kWh bought' : 'kWh missing on the bills') : sh != null && en.solarUsedKwh > 0 ? Math.round(sh * 100) + '% of power from your solar' : (en.gridKwh ? N(en.gridKwh) + ' kWh bought' : (R.elec.length ? 'kWh missing on the bills' : 'No power bills yet')),
-      st: R.elecNoKwh ? ['a', 'kWh missing on ' + pl(R.elecNoKwh, 'bill')] : (R.elec.length ? ['g', 'From your bills'] : ['n', 'Not started']),
+      st: R.elecNoKwh ? ['a', 'kWh missing on ' + pl(R.elecNoKwh, 'bill')] : (R.elecUse && R.elecUse.from !== 'bills' ? ['g', 'From your usage file'] : R.elec.length ? ['g', 'From your bills'] : ['n', 'Not started']),
       line: (en.gridKwh ? N(en.gridKwh) + ' kWh bought' + (R.elecGbp ? ' for ' + gbp(R.elecGbp) + ' as recorded' : '') + '. ' : '') + (en.solarKwh ? N(en.solarKwh) + ' kWh from the panels.' : 'No solar generation recorded.') + tgt('solar'), work: function () { return energyWork(c, H, Y); } });
     /* 6. water */
     var wY = Y === H.view ? H.Y : Y, wt = H.water[wY];   /* the licence year running today, not the calendar year shown */
@@ -457,7 +461,7 @@
   }
   function energyWork(c, H, Y) {
     var R = H.years[Y], en = R.fp.energy, h = '';
-    h += table(['Line', 'Figure', 'From'], [['Electricity bought', R.elec.length ? N(en.gridKwh) + ' kWh' : '–', R.elec.length ? pl(R.elec.length, 'bill') + (R.elecNoKwh ? ', ' + R.elecNoKwh + ' without the kWh' : '') : 'no bills yet'], ['Paid for it', R.elecGbp ? gbp(R.elecGbp) : '–', R.elecGbp ? 'as recorded in Money' : 'no bills yet'],
+    h += table(['Line', 'Figure', 'From'], [['Electricity bought', R.elec.length || R.elecUse ? N(en.gridKwh) + ' kWh' : '–', R.elecUse && R.elecUse.from !== 'bills' ? (R.elecUse.from === 'file' ? 'your usage file' : 'your usage file, and bills for the other months') : R.elec.length ? pl(R.elec.length, 'bill') + (R.elecNoKwh ? ', ' + R.elecNoKwh + ' without the kWh' : '') : 'no bills yet'], ['Paid for it', R.elecGbp ? gbp(R.elecGbp) : '–', R.elecGbp ? 'as recorded in Money' : 'no bills yet'],
       ['Solar generated', R.solar ? N(en.solarKwh) + ' kWh' : '–', R.solar ? 'your readings' : 'no readings yet'], ['Solar exported', R.solar ? N(en.exportKwh) + ' kWh' : '–', R.solar ? 'your readings' : 'no readings yet'], ['Solar used on the farm', R.solar ? N(en.solarUsedKwh) + ' kWh' : '–', 'generated less exported'],
       ['Share from your solar', en.solarShare != null ? Math.round(en.solarShare * 100) + '%' : '–', en.solarShare != null ? 'solar used ÷ (solar used + bought)' : 'needs bills and solar readings']].concat(Object.keys(en.fuel).map(function (f) { return [{ gas_oil: 'Red diesel', diesel: 'Road diesel', petrol: 'Petrol', kerosene: 'Heating oil', lpg: 'LPG' }[f] || f, N(en.fuel[f]) + ' litres', R.fuelFrom === 'log' && f === 'gas_oil' ? 'the fuel log' : 'fuel bills']; })), [1]);
     return h + '<button class="btn-sec sm" data-sh="tab" data-v="e">Open Energy</button>';
@@ -508,7 +512,7 @@
     var R = H.years[Y], ap = A(), s = ap.S(), eg = W.susGaps && !W.SUS_GAPS_OFF && setupDone() ? R.gaps.filter(function (g) { return g.area === 'Fuel' || g.area === 'Electricity'; }) : [];
     o.gap = eg.length || (W.susGaps && W.susGaps.ui.last) ? W.susGaps.card(c, H, Y, eg) : '';
     o.work = energyWork(c, H, Y).replace(/<button[^>]*data-v="e"[^>]*>[^<]*<\/button>/, '') + '<p class="sus-mini">The £ figures are as the bills were recorded in Money.</p>';
-    o.elec = (R.elec.length ? table(['Date', 'Bill', '£ as recorded', 'kWh'], R.elec.map(function (b) { return [D(b.date), b.desc, gbp(b.amt), b.kwh ? N(b.kwh) : 'Missing']; }), [2, 3]) + (R.elecNoKwh ? '<p class="sus-mini">Add the missing kWh at the top of this page.</p>' : '') : '<p class="sus-mini">No bills in the Electricity category yet. When you add one in Money, open the bill, choose Edit and add the kWh.</p>') + '<button class="btn-sec sm" data-sh="go" data-v="money">Open Money</button>';
+    o.elec = (R.elec.length ? table(['Date', 'Bill', '£ as recorded', 'kWh'], R.elec.map(function (b) { return [D(b.date), b.desc, gbp(b.amt), b.kwh ? N(b.kwh) : 'Missing']; }), [2, 3]) + (R.elecNoKwh ? '<p class="sus-mini">Add the missing kWh at the top of this page.</p>' : '') : '<p class="sus-mini">No bills in the Electricity category yet. When you add one in Money, open the bill, choose Edit and add the kWh.</p>') + '<button class="btn-sec sm" data-sh="go" data-v="money">Open Money</button>' + (W.susBills && !W.susBills.off() ? W.susBills.usageHtml(c, H, Y) : '');
     var list = (s ? s.solar : []).slice().sort(function (a, b) { return a.period < b.period ? 1 : -1; });
     h += '<p class="sus-mini">Read the total off the inverter or the generation meter: a whole year, or month by month. Bought electricity comes from the bills, not from here.</p>';
     /* -473 (S5): this year's readings; earlier ones behind a tap */
