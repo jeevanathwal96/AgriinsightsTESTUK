@@ -556,6 +556,17 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   async function probeCaps(farmId){
     if (!farmId) return;
     await _learnCols(CAP_COLS);
+    _applyCaps();
+  }
+  /* -487: a column that has come back in a row exists, whatever the question above answered. A signal that dropped on that one
+     question left its flag off for the session, and the next save then dropped what the column holds: a month the farmer had set to
+     £0 in the Spreadsheet was deleted on the server, and Planning filled it in again. */
+  function _capsFromRows(table, rows){
+    var r=(rows||[])[0], n=0; if(!r || typeof r!=='object') return;
+    CAP_COLS.forEach(function(p){ var k=p[0]+'.'+p[1]; if(p[0]===table && _colCache[k]!==true && (p[1] in r)){ _colCache[k]=true; n++; } });
+    if(n) _applyCaps();
+  }
+  function _applyCaps(){
     /* Only a cached TRUE turns a flag on, and an unanswered probe leaves the flag
        exactly as it was. */
     const keep = function(cur, t, c){
@@ -837,6 +848,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   /* Called from every load with rows exactly as the server returned them.
      Replaces the table's memory outright: a fresh load is fresh truth. */
   function _srvNote(table,rows){
+    _capsFromRows(table, rows);   /* -487 */
     var t={ rows:Object.create(null), ids:[], maxUa:null, loaded:true, raw:(rows||[]).map(function(r){ return _rawRow(table,r); }) };   // loaded: a real load filled this (-448); raw: the set as loaded (-469, replaceAllRows)
     (rows||[]).forEach(function(r){
       if(!r || typeof r!=='object') return;
@@ -1749,6 +1761,14 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   /* A farm-row field differs from what the server holds (or nothing is known). */
   function _budFarmDiffers(col, val){ var s = _budSrv(); if (!s || !(col in s.farm)) return true; return s.farm[col] !== (typeof val === 'string' || val === null ? val : _budJ(val)); }
   function _budFarmNote(col, val){ var s = _budSrv(); if (s) s.farm[col] = (typeof val === 'string' || val === null) ? val : _budJ(val); }
+  /* -487: spending targets, approved budgets and tax payments marked paid each sit in one column on the farm, sent whole. Another
+     device may have added to it since this one loaded, so read it first and put only this device's changes on top. */
+  async function _budFarmMerge(fid, col, mine){
+    var s = _budSrv(), b = (s && s.farm[col]) || null; if (!s && !Object.keys(mine || {}).length) return mine;   /* nothing loaded yet (changes made offline): both devices' entries are kept */
+    try { var r = await client().from('farms').select(col).eq('id', fid).single(); if (r.error || !r.data) return mine;
+      var f = r.data[col]; if (typeof f === 'string') f = JSON.parse(f); if (f == null) return mine;
+      return _jcopy(_merge3(b ? JSON.parse(b) : null, mine, f)); } catch (e) { return mine; }
+  }
   /* -399 (8A): the Spreadsheet to and from its rows. Only the farmer's own grid is stored (src 'farm'); a seed is
      today's budget split on the device and never sent. A cell row is kept while it holds money, a note or a formula. */
   function gridFromDb(scen, rows){
@@ -1866,6 +1886,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
          database that has not had the column added yet must still save the month figures
          rather than lose the whole budget to one missing field. */
       if (CAN_BUDGET_CATTGT && b.catTargets && _budFarmDiffers('budget_cat_targets', b.catTargets)) {
+        { let was = _budJ(b.catTargets), m = await _budFarmMerge(fid, 'budget_cat_targets', _jcopy(b.catTargets)); b.catTargets = _merge3(JSON.parse(was), b.catTargets, m); }   /* -487: with anything typed meanwhile */
         var r3 = await client().from('farms')
           .update({ budget_cat_targets: b.catTargets }).eq('id', fid).select('budget_cat_targets,updated_at');
         try { if (!r3.error && (r3.data || []).length) _profNoteAck(r3.data[0]); } catch (e) {}
@@ -1874,6 +1895,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       }
       /* -371 D1: which financial years are locked as the bank copy. */
       if (CAN_BUDGET_LOCK && b.locked && typeof b.locked === 'object' && _budFarmDiffers('budget_locked', b.locked)) {
+        { let was = _budJ(b.locked), m = await _budFarmMerge(fid, 'budget_locked', _jcopy(b.locked)); b.locked = _merge3(JSON.parse(was), b.locked, m); }   /* -487: with anything typed meanwhile */
         var r5 = await client().from('farms').update({ budget_locked: b.locked }).eq('id', fid).select('budget_locked,updated_at');
         try { if (!r5.error && (r5.data || []).length) _profNoteAck(r5.data[0]); } catch (e) {}
         if (r5.error) console.warn('Budgets: lock not saved - add farms.budget_locked. (' + (r5.error.message || r5.error) + ')');
@@ -1881,6 +1903,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       }
       /* -373: the HMRC payments the farmer has marked paid on the Tax home. */
       if (CAN_TAX_PAID && global.ST && global.ST.taxPaid && typeof global.ST.taxPaid === 'object' && _budFarmDiffers('tax_paid', global.ST.taxPaid)) {
+        { let was = _budJ(global.ST.taxPaid), m = await _budFarmMerge(fid, 'tax_paid', _jcopy(global.ST.taxPaid)); global.ST.taxPaid = _merge3(JSON.parse(was), global.ST.taxPaid, m); }   /* -487: with anything typed meanwhile */
         var r6 = await client().from('farms').update({ tax_paid: global.ST.taxPaid }).eq('id', fid).select('tax_paid,updated_at');
         try { if (!r6.error && (r6.data || []).length) _profNoteAck(r6.data[0]); } catch (e) {}
         if (r6.error) console.warn('Tax: payments marked paid not saved - add farms.tax_paid. (' + (r6.error.message || r6.error) + ')');
@@ -3574,8 +3597,11 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(!cropRows.length && !evtRows.length) return null;
     /* A line tied to a crop field is ONE line per field: cropFindPlanLine only updates
        the first, so a later copy sits in the forecast unedited and counted twice. */
+    /* -487: one line per field PER SEASON. A crop planned ahead for next season shares its field's link, and was dropped here as
+       a copy; the next save of the plan then deleted it on the server. */
     var seenLink=Object.create(null), crops=cropRows.map(planCropFromDb).filter(function(c){
-      if(!c.linkId) return true; if(seenLink[c.linkId]) return false; seenLink[c.linkId]=1; return true; });
+      if(!c.linkId) return true; var fy=null; try{ fy=global.planLabelFY ? global.planLabelFY(c.plant) : null; }catch(e){}
+      var k=c.linkId+'|'+(fy==null ? (String(c.plant||'').match(/\d{4}/)||[''])[0] : fy); if(seenLink[k]) return false; seenLink[k]=1; return true; });
     return { crops:crops, events:evtRows.map(planEvtFromDb) };
   };
   var _planSnap=null;
@@ -3903,10 +3929,24 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(typeof a === 'number' || typeof b === 'number'){ var na = Number(a), nb = Number(b); if(!isNaN(na) && !isNaN(nb)) return na === nb; }
     return String(a) === String(b);
   }
+  function _jcopy(v){ return (v && typeof v === 'object') ? JSON.parse(JSON.stringify(v)) : v; }
+  /* -487: one setting that two devices changed: base = what this device last had from the server, mine = here now, fresh = the
+     server now. Whatever changed here goes on top of the server's copy, piece by piece, and what was removed here stays removed.
+     A list, and an answer that carries its own time (at), is one piece: an approved budget is never half of each. */
+  function _merge3(base, mine, fresh){
+    if(_profSameValue(mine, base)) return fresh;
+    var o = function(v){ return !!v && typeof v === 'object' && !Array.isArray(v); };
+    if(!o(mine) || !o(fresh) || 'at' in mine || 'at' in fresh) return mine;
+    var b = o(base) ? base : {}, out = {};
+    Object.keys(fresh).forEach(function(k){ if(k in mine || !(k in b)) out[k] = fresh[k]; });
+    Object.keys(mine).forEach(function(k){ if(!(k in fresh) && (k in b) && _profSameValue(mine[k], b[k])) return;   /* removed on the other device */
+      out[k] = (k in fresh) ? _merge3(b[k], mine[k], fresh[k]) : mine[k]; });
+    return out;
+  }
   function _profNoteAck(row){
     if(!row || typeof row !== 'object') return;
     var ack = _profAckGet() || {};
-    Object.keys(row).forEach(function(k){ ack[k] = row[k]; });
+    Object.keys(row).forEach(function(k){ ack[k] = _jcopy(row[k]); });   /* -487: a copy: the screen edits the object it was given, and that is not what the server has */
     _profAck = ack; _profAckFarm = farm.active();
     try{ var k = _profAckKey(); if(k) localStorage.setItem(k, JSON.stringify(ack)); }catch(e){}
   }
@@ -4011,6 +4051,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(prefs.marketing && typeof prefs.marketing==='object') p.marketingOptIn = prefs.marketing;
     /* -399 (8A): what this farm's people have dismissed (the Spreadsheet's first-time card). Never queried: prefs. */
     if(prefs.ui && typeof prefs.ui==='object') p.uiPrefs = prefs.ui;
+    if(prefs.kinds && typeof prefs.kinds==='object') p.farmKinds = prefs.kinds;   /* -487: what the farm grows and keeps ({crops, orchards, livestock, at}). Prefs, no SQL. */
     /* -443: the farm's TB answers (area, interval, restriction, last whole-herd test). Farm-level, never queried: prefs. */
     if(prefs.tb && typeof prefs.tb==='object') p.tbPrefs = prefs.tb;
     /* -448 (prod test 26 Nov): the CPH number was kept in this browser only - no column held it - so a second
@@ -4055,6 +4096,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(st && st.lsYear && typeof st.lsYear==='object'){ next.ls = st.lsYear; has=true; }   /* -388 */
     if(st && st.marketingOptIn && typeof st.marketingOptIn==='object'){ next.marketing = st.marketingOptIn; has=true; }   /* -391 */
     if(st && st.uiPrefs && typeof st.uiPrefs==='object'){ next.ui = st.uiPrefs; has=true; }   /* -399 */
+    if(st && st.farmKinds && typeof st.farmKinds==='object'){ if(!(next.kinds && String(next.kinds.at||'')>String(st.farmKinds.at||''))) next.kinds = st.farmKinds; has=true; }   /* -487: the later choice wins */
     if(st && st.tbPrefs && typeof st.tbPrefs==='object'){ next.tb = st.tbPrefs; has=true; }   /* -443 */
     /* -448: the CPH. A blank never overwrites the server's (as farm_ha, -434 R9): a new device starts blank and
        must not wipe the holding's number. A CPH kept only in a browser before -448 goes up on its first save. */
@@ -4080,6 +4122,20 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(st && typeof st.farmPhone==='string' && (st.farmPhone.trim() || typeof next.phone==='string')){ next.phone = st.farmPhone.trim().slice(0, 30); has=true; }   /* -481 (BQ-6) */
     if(st && Array.isArray(st.medCerts) && (st.medCerts.length || Array.isArray(next.medCerts))){ next.medCerts = st.medCerts; has=true; }   /* -481 (BQ-5) */   /* medicine B2.2 */
     return has ? next : null;
+  }
+
+  /* -487: another device saved its settings first. farms.prefs is one column holding many settings, so sending this device's whole copy
+     put its older ones back over what the other device had just saved (organic status, the water year...). Only the settings changed
+     here since the last load go on top of the server's copy; the rest are taken from it, on this device too. */
+  function _prefsOnTop(base, mine, fresh, st){
+    var b=(base && typeof base==='object')?base:{}, f=(fresh && typeof fresh==='object')?fresh:{}, out=Object.assign({}, f), theirs={};
+    Object.keys(mine||{}).forEach(function(k){ if(!_profSameValue(mine[k], b[k])) out[k]=_merge3(b[k], mine[k], f[k]); });
+    if(f.kinds && out.kinds && String(f.kinds.at||'')>String(out.kinds.at||'')) out.kinds=f.kinds;   /* what the farm grows: the later choice */
+    if(f.lsplit && out.lsplit) out.lsplit=_lsplitMerge(f.lsplit, out.lsplit);
+    var now=_profPrefsNext(b, st)||{};   /* anything typed since this save began is left alone */
+    Object.keys(out).forEach(function(k){ if(!_profSameValue(out[k], (mine||{})[k]) && _profSameValue(now[k], (mine||{})[k])) theirs[k]=out[k]; });
+    try{ var p=_profPrefsApply(_jcopy(theirs), {}); Object.keys(p).forEach(function(k){ if(p[k]!=null) st[k]=p[k]; }); }catch(e){}
+    return out;
   }
 
   function profileFromDb(r){ if(!r) return null; var p={};
@@ -4151,7 +4207,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       if(!rp.error && rp.data){
         var pr=rp.data.prefs; if(typeof pr==='string'){ try{ pr=JSON.parse(pr); }catch(e){ pr=null; } }
         _farmPrefs=(pr && typeof pr==='object') ? pr : {};
-        _profPrefsApply(_farmPrefs, p);
+        _profNoteAck({ prefs: _farmPrefs });   /* -487: kept on this device, so a change made offline is told from what the server had */
+        _profPrefsApply(_jcopy(_farmPrefs), p);
       }
     }catch(e){}
     /* -391 (D6): the accepted notice version was written to the farm row and never read
@@ -4308,7 +4365,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
          survives. Its own statement: a database without the column still saves the rest. */
       /* Merged onto whatever prefs already holds, never replacing it: saving a stock
          count must not drop the payments on account, nor the other way round. */
-      var pref=_profPrefsNext(_farmPrefs, st);
+      var prefBase=_farmPrefs || (_profAckGet()||{}).prefs, pref=_jcopy(_profPrefsNext(prefBase, st));   /* -487: a copy, so it is what was sent whatever is typed meanwhile */
       /* Rainfall: where the farm is and how it keeps its rain book, in their own
          statement so a database without the columns still saves the rest. Sent
          only once a rain setting was chosen on, or brought to, this device, so a
@@ -4387,9 +4444,12 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
         /* The server kept a newer row: re-read it, adopt everything the farmer did NOT change on
            this device (otherwise this device's older copy of those fields would be sent as if it
            were an edit), then send only what the farmer did change here. */
+        var _ack0 = _jcopy(_profAckGet()) || {};   /* -487: what this device had from the server before it re-reads */
         try{ await load.profile(fid); }catch(e){}
         var mine = {}; stale.forEach(function(g){ Object.keys(g.body).forEach(function(k){ mine[k] = true; }); });
         try{ _profAdopt(st, mine); }catch(e){}
+        stale.forEach(function(g){ if(!g.body.bmb_flags) return; var _was=g.body.bmb_flags, _m=_merge3(_ack0.bmb_flags, _was, (_profAckGet()||{}).bmb_flags);   /* -487 */
+          if(_profSameValue(st.bmbFlags, _was)) st.bmbFlags=_jcopy(_m); g.body.bmb_flags=_m; });
         for(var si = 0; si < stale.length; si++){
           var s2 = stale[si], done2 = false, r2 = null;
           /* Up to three rounds, not one. The guard is optimistic concurrency on
@@ -4412,6 +4472,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
                after a refused save. The retry does not need it: body2 is computed from
                s2.body against the ack, and never reads `st`. */
             if(at > 0){ try{ await load.profile(fid); }catch(e){} }
+            if(s2.body && s2.body.prefs){ pref = _prefsOnTop(prefBase, pref, _farmPrefs, st); prefBase = _farmPrefs; s2.body = { prefs: pref }; }
             var body2 = _profChanged(s2.body);
             if(!Object.keys(body2).length){ done2 = true; if(s2.done) s2.done(); break; }
             r2 = await _profWrite(fid, body2);

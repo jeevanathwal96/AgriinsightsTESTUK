@@ -7,7 +7,7 @@
 
 <meta name="description" content="AgriInsights UK — making farm finances simple for UK farmers. Track costs, plan your season, stay ready for Making Tax Digital and keep your farm records straight."/>
 <meta name="theme-color" content="#1B4332"/>
-<meta name="ai-build" content="uk-2026-12-23-486"/>
+<meta name="ai-build" content="uk-2026-12-29-487"/>
 <meta name="color-scheme" content="light"/>
 <meta property="og:title" content="AgriInsights — Making Farm Finances Simple"/>
 <meta property="og:description" content="The farm finance app built for UK farmers. Track every pound, plan your season, stay MTD-ready — all in one place."/>
@@ -31,7 +31,7 @@
 <script defer src="vendor/chart.umd.js"></script>
 
 <script src="vendor/supabase.js"></script>
-<script src="ai-data-uk.js?v=uk184"></script>
+<script src="ai-data-uk.js?v=uk185"></script>
 <script src="ai-auth-uk.js?v=uk127"></script>
 
 <script src="sus-engine-uk.js?v=uk21"></script>
@@ -12653,8 +12653,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
                 <option value="5apr">5 April &mdash; year 6 April to 5 April</option>
               </select>
               
-              <div id="set-ye-limit" style="margin-top:5px;color:#92400E">Accounts that end on another date (30 September after harvest, say) are allowed: HMRC splits each year's profit into tax years by days (ITTOIA 2005 s.7A). The app does not do that split yet, so with another year end ask your accountant for the tax-year figures.</div>
-              <div style="margin-top:5px">Either one is your tax year: HMRC treats a year end from 31 March to 4 April as 5 April. Your quarterly Making Tax Digital updates follow it (calendar quarters for 31 March). Change your business type to Limited company to pick a different year end.</div>
+              <div id="set-ye-limit" style="margin-top:5px;color:#92400E">Another year end? Ask your accountant for the tax year figures. <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="About other year ends">i</button><span class="set-pop">Accounts that end on another date (30 September after harvest, say) are allowed: HMRC splits each year's profit into tax years by days. The app does not do that split yet.<br><br>31 March and 5 April are both your tax year. Your quarterly Making Tax Digital updates follow the one you pick (calendar quarters for 31 March).</span></span></div>
             </div>
           </div>
           <div><label>Season starts <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="Why we ask">i</button><span class="set-pop"><b>Your growing year</b>, which is not your tax year. It sets the twelve months the Planning and Season Tracker screens run over. Combinable crops usually start with autumn drilling in September; a spring-cropping or livestock farm may start somewhere else. Your tax year is unaffected.</span></span></label>
@@ -12667,13 +12666,14 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
               <option value="7">July (harvest year)</option>
             </select>
           </div>
-          <div><label>VAT registered</label>
+          <div><label>VAT registered <span class="set-ihint"><button type="button" class="set-i" onclick="setPop(this,event)" aria-label="About VAT schemes">i</button><span class="set-pop" id="set-vat-note"><b>Agricultural Flat Rate Scheme:</b> you are not VAT registered and file no VAT returns. You add 4% to sales to VAT registered buyers and keep it, but not on machinery or land. Your HMRC certificate number goes on those invoices.<br><br><b>VAT Flat Rate Scheme</b> (a % of turnover): pick Yes. Its return is not worked out here, so your accountant or VAT software must do it.</span></span></label>
             <select id="set-vat" onchange="_setVatCatVis()">
+              <option value="" hidden>Not answered yet</option>
               <option value="yes">Yes – 20% VAT</option>
               <option value="no">No – not VAT registered</option>
               <option value="flat">No – Agricultural Flat Rate Scheme (4% addition, certified)</option>
             </select>
-            <div id="set-vat-note" style="font-size:12px;color:var(--t3);margin-top:4px;line-height:1.5">Agricultural Flat Rate Scheme: you are not VAT registered and file no VAT returns. You add 4% to sales to VAT-registered buyers (not on machinery or land) and keep it, and your HMRC certificate number goes on those invoices (VAT Notice 700/46). On the ordinary VAT Flat Rate Scheme (a % of turnover)? Pick Yes: the app works VAT out the standard way, so your accountant or bridging software must work the flat-rate return. That scheme is not worked out here.</div>
+            <div id="set-vat-none" style="display:none;font-size:12px;background:#FEF3C7;color:#92400E;border-radius:8px;padding:6px 9px;margin-top:6px;line-height:1.5">Pick one. Treated as not registered until you do.</div>
             <div id="set-frs-warn" style="display:none;font-size:12px;background:#FEF3C7;color:#92400E;border-radius:8px;padding:6px 9px;margin-top:6px;line-height:1.5"></div>
           </div>
         </div>
@@ -13361,7 +13361,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
 </div>
 </div>
-<script src="js/app-3-a0d6bd1386.js"></script>
+<script src="js/app-3-ba6ea6900d.js"></script>
 
 
 <div class="imp-bg" id="imp-hub-bg">
@@ -13920,7 +13920,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 <div id="kpi-trail"></div>
 <script id="kpi-detail-js" src="js/app-4-5b74d7d50b.js"></script>
 
-<script id="bg-grid-js" src="js/app-5-8855e52352.js"></script>
+<script id="bg-grid-js" src="js/app-5-9c2b4db19d.js"></script>
 
 <div class="simple-mode-badge" id="simple-badge">Simple View ON</div>
 <style id="ux429">
