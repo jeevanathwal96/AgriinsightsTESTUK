@@ -4176,11 +4176,13 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     farmId=farmId||farm.active();
     var one=null;
     try{
-      const r1=await client().from('farms').select(_PROF_CORE+','+_PROF_RAIN+',prefs'+(CAN_FARM_CONSENT?',consent_version,consent_accepted_at':'')+(CAN_FARM_ALERTS?',price_alerts':'')+(CAN_FARM_BMB?',country,tenure,vat_scheme,bmb_flags':'')+(CAN_FARM_VATCAT?',vat_category':'')).eq('id',farmId).single();   /* -414 */
+      const r1=await client().from('farms').select(_PROF_CORE+','+_PROF_RAIN+',prefs'+(CAN_FARM_CONSENT?',consent_version,consent_accepted_at':'')+(CAN_FARM_ALERTS?',price_alerts':'')+(CAN_FARM_BMB?',country,tenure,vat_scheme,bmb_flags':'')+(CAN_FARM_VATCAT?',vat_category':'')+(CAN_FARM_PAYEFREQ?',paye_frequency':'')).eq('id',farmId).single();   /* -414 */
       if(r1 && !r1.error && r1.data) one=r1.data;
     }catch(e){ one=null; }
     /* each part's read: from the one row when it came, else its own request as before */
-    var part=function(cols, own){ return one ? Promise.resolve({ data:_pickCols(one, cols), error:null }) : own(); };
+    /* -488: a column the one read did not ask for is read on its own, never taken as empty (paye_frequency was left out of it, so a
+       second device never learned the farm pays quarterly and sent its own "monthly" back) */
+    var part=function(cols, own){ return (one && cols.split(',').every(function(c){ return c in one; })) ? Promise.resolve({ data:_pickCols(one, cols), error:null }) : own(); };
     const r=await part(_PROF_CORE, function(){ return client().from('farms').select(_PROF_CORE).eq('id',farmId).single(); });
     if(r.error) throw r.error;
     var p=profileFromDb(r.data);

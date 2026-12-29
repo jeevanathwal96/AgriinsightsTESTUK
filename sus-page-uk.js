@@ -520,28 +520,31 @@
     if (!c || c.loading) { el.innerHTML = '<div class="sus-card"><p class="sus-mini">Loading the legal tables…</p></div>'; return; }
     try { if (typeof W.d8SusTargets === 'function' && W.d8SusTargets()) { _cache.key = null; c = compute(); } } catch (er) {}   /* -473 (S3): the sample's targets, from its own baseline */
     /* -474 (SUS-12): behind the Northern Ireland gate there is nothing to print or profile - the two header buttons went nowhere */
-    ['print', 'profile'].forEach(function (k) { var b = document.querySelector('#pg-sustain [data-sa="' + k + '"]'); if (b) b.style.display = (c.blocked === 'ni') ? 'none' : ''; });
+    var hb = document.querySelector('#pg-sustain [data-sa="profile"]'); if (hb) hb.style.display = (c.blocked === 'ni') ? 'none' : '';
+    /* release 3: the main button shares records; "Print manure report" sits with the manure figures. It goes where it would lead nowhere. */
+    var sb = document.getElementById('sus-share'); if (sb) sb.style.display = c.blocked === 'ni' || !c.h || (W._susHealthUi && W._susHealthUi.tab === 'ask') ? 'none' : '';
     if (c.blocked === 'ni') { el.innerHTML = '<div class="sus-card"><b>Northern Ireland is not in the pilot yet.</b><p class="sus-mini">The Northern Ireland tables are being checked again against the new Nutrients Action Programme before they are shown to a farm.</p></div>'; return; }
     if (c.missing === 'nation') { el.innerHTML = '<div class="sus-card"><b>Which nation is the farm in?</b><p class="sus-mini">The rules differ in England, Wales, Scotland and Northern Ireland. Set the region in Settings.</p><button class="btn-sec" onclick="nav(\'settings\')">Open Settings</button></div>'; return; }
     if (c.refused) { el.innerHTML = '<div class="sus-card"><p class="sus-mini">Nothing to show yet.</p></div>'; return; }
     _compact = !!c.h;
     var mw = manureWords(c), sw = storeWords(c), shw = sheepWords(c), open = c.jobs.filter(function (j) { return j.open; }), law = open.filter(function (j) { return j.kind === 'law'; });
-    var h = '', part = {}; _compact = !!c.h;
+    var h = '', part = {}, mTile = ''; _compact = !!c.h;
     if (!setupDone()) h += '<div class="sus-card sus-setup"><div><b>Set up Sustainability: 3 short steps</b><p class="sus-mini">We show what the app already holds and ask only what is missing. Every answer is saved where it belongs: Settings, Rainfall or Livestock.</p></div><button class="btn-pri" data-sa="setup">Start</button></div>';
     part.setup = h; h = '';
     h += '<div class="sus-tiles">';
     if (c.stock && !c.stock.any) h += tile('Livestock', { big: 'None kept', st: ['n', 'Nothing to count'], line: 'If you keep stock, add it and its manure figures appear here. Manure you bring in is in Crops, Compliance.' }, 'Add livestock', 'addstock');   /* -440 (UX-10) */
     else {
-      h += tile('Manure nitrogen, ' + c.year, mw, 'Open in Livestock', 'ls');
+      h += mTile = tile('Manure nitrogen, ' + c.year, mw, 'Open in Livestock', 'ls');
       if (c.stock && c.stock.slurry) h += tile('Slurry store', sw, 'Open in Livestock', 'ls-stores');   /* -440 (UX-26): only where slurry is kept */
     }
     if (shw) h += tile('Sheep and goat inventory', shw, 'Open in Livestock', 'ls-return');
+    if (!(c.stock && !c.stock.any)) h += '<div class="sus-tile"><span class="sus-k">Manure report</span><b class="sus-big">For an inspector or adviser</b><span class="sus-mini">Manure, storage and stock numbers, to print or save.</span><button class="btn-sec sm" data-sa="print">Print manure report</button></div>';
     if (!c.h) {   /* -473 (S2): with the overview's tiles these two repeated Nitrogen and the jobs card */
       h += tile('Nitrogen and soil', nWords(c), 'Open in Crops', 'crops');   /* Phase 2: the records live in Crops */
       h += tile('Jobs', { big: open.length ? pl(open.length, 'job') + ' open' : 'Nothing open', st: lawPill(c.jobs), line: 'Legal jobs also show on the Dashboard and in the bell.' }, 'See the jobs', 'jobs');
     }
     h += '</div>';
-    part.tiles = h;
+    part.tiles = h; part.tilesRest = h.replace(mTile, '');   /* release 3: Manure nitrogen is one of the six picture tiles */
     part.jobs = '<div class="sus-card" id="sus-jobs"><h3>Jobs</h3>' + jobsHtml(c.jobs) + '</div>';
     part.where = '<div class="sus-card"><h3>Where these figures come from</h3>' + whereHtml(c) + '</div>';
     /* Phase 4: Overview (Today strip, six numbers, one chart), Carbon, Energy, Water, Nature, Targets, over the same parts */
