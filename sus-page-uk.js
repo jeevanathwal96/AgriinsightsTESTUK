@@ -477,7 +477,7 @@
       line: ((M.estimates || []).length ? 'About ' + N(Math.round(M.kg / 10) * 10) : N(M.kg)) + ' kg N from livestock manure over ' + N(M.holdingHa, 1) + ' ha this year'   /* -447 (audit P2): estimates are not shown to the kilo */ + (nv === false ? '. The farm is not in an NVZ, so the 170 kg limit does not apply.' : '.') + (close && nv !== false ? ' Within ' + N(lim - M.perHa) + ' kg of the limit: check stock numbers, land you rent and manure you export before adding stock.' : '') + (assumed ? ' NVZ not known yet, so the NVZ rules are used.' : '') + regWords(c) };
   }
   /* decision 2a: the figure stays on Livestock and says when the register shows something different */
-  function regWords(c) { return (typeof W.susRegDiffers === 'function' && W.susRegDiffers(c)) ? ' Your register shows something different: see Livestock, Register.' : ''; }
+  function regWords(c) { return (typeof W.susRegDiffers === 'function' && W.susRegDiffers(c)) ? ' Your register shows something different: see Livestock, Official check.' : ''; }
   function storeWords(c) {
     var P = c.store; if (!P || P.status === 'none') return { big: 'No store added', st: ['n', 'Not started'], line: 'Add each slurry store once in Livestock, Manure: size and whether it’s covered.' };
     if (P.status === 'missing' || P.capacityM3 === 0) return { big: 'Size missing', st: ['a', 'Needs you'], line: 'Add the size of the slurry store in cubic metres.' };
@@ -575,7 +575,7 @@
     else {
       bits.push('Cattle: ' + (src.cattle === 'livestock' ? 'Livestock herds, animals and movements' : 'none'));
       bits.push('Sheep: ' + (src.sheep === 'livestock' ? 'Livestock herds and movements' : 'none'));
-      bits.push('Your register: ' + (rl ? rl + '. It checks Livestock; it never changes the figures' : 'none imported. Import it in Livestock, Register to check the herd'));
+      bits.push('Your register: ' + (rl ? rl + '. It checks Livestock; it never changes the figures' : 'none imported. Import it in Livestock, Official check to check the herd'));
     }
     bits.push('Farm size: ' + (W.ST && W.ST.farmHa ? areaLine() + ' (farm size from Settings)' : 'missing'));   /* -473 (F2) */
     /* -440 (UX-47): say whose answer it is and where it is kept, whichever page it was given on */
@@ -799,7 +799,7 @@
   }
   function registerHtml(c) {   /* -438-sus5r (decision 1a): the register file lives in Livestock -> Register; here only a link */
     var rl = typeof W.susRegLine === 'function' ? W.susRegLine(c) : null;
-    return sec('sus-register', 'Your register', '<p class="sus-mini">' + e(rl ? rl + '.' : 'No register file yet.') + ' It checks the herd; it never changes these figures.</p><div class="sus-bt"><button class="btn-sec sm" data-sa="go" data-v="register">Open Livestock, Register</button></div>');
+    return sec('sus-register', 'Your register', '<p class="sus-mini">' + e(rl ? rl + '.' : 'No register file yet.') + ' It checks the herd; it never changes these figures.</p><div class="sus-bt"><button class="btn-sec sm" data-sa="go" data-v="register">Open Livestock, Official check</button></div>');
   }
   var STAGES_GB = { 'pig:finishers': ['pig_31_66', 'pig_66_plus'], 'pig:weaners': ['pig_7_13', 'pig_13_31', 'pig_31_66'], 'pig:boars': ['boar_66_150', 'boar_150_plus'], 'poultry:turkeys': ['turkey_m', 'turkey_f'] };
   var STAGES_NI = { 'pig:weaners': ['w18', 'w35', 'w105'], 'pig:finishers': ['g35', 'g105', 'f105'], 'poultry:broilers': ['broiler_hot', 'broiler_conv', 'broiler_fr'], 'poultry:turkeys': ['turkey_0_6w', 'turkey_6w_kill', 'turkey_0_kill'],

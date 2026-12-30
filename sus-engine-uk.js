@@ -458,7 +458,13 @@
              count. A birth on it named "calves" found no calves class and was flagged "3 more calves arriving than are in the count"
              on every such herd. Take the arrivals out of the head count instead; they keep their own class and birth date. */
           if (take < q && !(h.classes && h.classes.length)) { var pk = KIND_PRIMARY[kind], t2 = Math.min(q - take, cnt[pk] || 0); if (t2 > 0) { cnt[pk] -= t2; take += t2; } }
-          if (take < q) exc.push({ what: 'arrivals not in the count', herd: h.id, species: sp, cls: k, n: q - take });
+          /* -491: heifers bought and then tagged one by one are in the count as tagged animals, so none of the class was left over and the farmer
+             was told "4 more arrivals than the heifers in the count". A tagged animal of that class that could have come on that move is one of
+             them: bought, it was born before; born, its birth date is within 45 days (one birth line often covers several days' calvings). */
+          var short = q - take;
+          if (short > 0) out.filter(function (r5) { return r5.herd === h.id && r5.src === 'animal' && r5.cls === k && !r5.on && !r5.taken && (why === 'born' ? Math.abs((Date.parse(r5.dob) - Date.parse(m.date)) / 864e5) <= 45 : r5.dob < m.date); })
+            .sort(function (p5, q5) { return p5.dob < q5.dob ? 1 : p5.dob > q5.dob ? -1 : 0; }).slice(0, short).forEach(function (r5) { if (why === 'born') r5.taken = 1; else r5.on = m.date; short--; });
+          if (short > 0) exc.push({ what: 'arrivals not in the count', herd: h.id, species: sp, cls: k, n: short });
           if (take) push(k, why === 'born' ? { role: r[0], dob: m.date, on: m.date, n: take, src: 'move' } : { role: r[0], age: r[1], on: m.date, n: take, src: 'move' });
         } else if (LEAVE[why]) {
           var k2 = m.cls || KIND_PRIMARY[kind], r2 = classRole(kind, k2) || classRole(kind);

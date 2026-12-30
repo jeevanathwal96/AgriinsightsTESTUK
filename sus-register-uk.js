@@ -183,7 +183,7 @@
     });
     if (tagsOnly && cmp.tags.regOnly.length) h += '<button class="' + (cls.length ? 'btn-sec sm' : 'btn-pri sm') + '" data-rg="add|' + sp + '|tags">Add ' + e(pl(cmp.tags.regOnly.length, 'animal')) + '</button>';
     h += '<button class="btn-sec sm" data-rg="right|' + sp + '">Livestock is right</button><button class="btn-sec sm" data-rg="show|' + sp + '">' + (_ui.show[sp] ? 'Hide the differences' : 'Show the differences') + '</button><button class="btn-sec sm" data-rg="later|' + sp + '">Not now</button>';
-    if (where !== 'kreg') h += '<button class="sus-lnk" data-rg="open">Open Livestock, Register</button>';
+    if (where !== 'kreg') h += '<button class="sus-lnk" data-rg="open">Open Livestock, Official check</button>';
     h += '</div>';
     if (_ui.upd && _ui.upd.sp === sp) h += updHtml(card);
     if (_ui.show[sp]) h += detailHtml(card);

@@ -385,7 +385,8 @@ let CAN_ASSET_FINANCE = false;
 let CAN_TXN_ASSETS   = false;      /* the transaction_assets join table */
 let CAN_MOVE_TXNREF  = false;      /* livestock_moves.txn_ref */
 let CAN_MOVE_TB450  = false;      /* -450: livestock_moves.from_nation / from_tb_area / to_scotland (tools/uk-tb-450.sql) */
-let CAN_LOAN_START  = false;      /* -469 (XC-08): loans.start_ym - the month a loan started, typed once (tools/uk-469-loan-start.sql) */
+let CAN_BREED_LITTER = false;     /* -491: livestock_breedings.litter - singles, twins, triplets of a scan (tools/uk-ls1-breeding-litter.sql) */
+  let CAN_LOAN_START  = false;      /* -469 (XC-08): loans.start_ym - the month a loan started, typed once (tools/uk-469-loan-start.sql) */
 let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_name / read_date / booked / restriction_lifted */
 /* E9 part two - a building still going up, and the kit that went into it. Same probe as
    first_used: they arrive together in the migration that makes projects work. */
@@ -563,7 +564,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     ['crop_inputs','n_pct'],   /* Sustainability Phase 2 (-435-sus2) */
     ['crop_compliance_readings','local_id'],   /* -442-sus7 (B7) */
     ['uk_tb_tests','booked'], ['livestock_moves','from_nation'],   /* -450: one ALTER per table adds all their columns */
-    ['loans','start_ym']   /* -469 (XC-08) */
+    ['loans','start_ym'],   /* -469 (XC-08) */
+    ['livestock_breedings','litter']   /* -491 */
   ];
 
   async function probeCaps(farmId){
@@ -612,6 +614,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     CAN_MOVE_TXNREF   = keep(CAN_MOVE_TXNREF,   'livestock_moves','txn_ref');
     CAN_MOVE_TB450    = keep(CAN_MOVE_TB450,    'livestock_moves','from_nation');   /* -450 */
     CAN_TB450         = keep(CAN_TB450,         'uk_tb_tests','booked');            /* -450 */
+    CAN_BREED_LITTER  = keep(CAN_BREED_LITTER,  'livestock_breedings','litter');   /* -491 */
     CAN_LOAN_START    = keep(CAN_LOAN_START,    'loans','start_ym');               /* -469 */
     /* The whole row-memory scheme rides on this one column. A project that has not
        run uk-relational-sync.sql keeps today's behaviour rather than having every
@@ -2513,8 +2516,10 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   /* A phone's health note names its herd (livestock_health.herd_local_id, added for the phone 13 Oct 2026). */
   function healthFromDb(r){ var h={ date:r.health_date||'', type:r.type||'', event:r.event||'', count:Number(r.count)||0, desc:r.descr||'', cost:Number(r.cost)||0, supplier:r.supplier||'' }; if(r.herd_local_id!=null) h.herd=_numIf(r.herd_local_id); if(r.local_id) h.id=r.local_id; return h; }
   // Breeding & calving (reproduction). Table livestock_breedings — see livestock_breeding_schema.sql.
-  function breedingToDb(b,fid){ return { farm_id:fid, local_id:String(b.id), herd_local_id:(b.herd!=null)?String(b.herd):null, season:b.season||null, sire:b.sire||null, females:(b.females!=null)?parseInt(b.females,10):null, start_date:b.start||null, end_date:b.end||null, gestation:(b.gestation!=null)?parseInt(b.gestation,10):null, pd_date:b.pdDate||null, in_calf:(b.inCalf!=null)?parseInt(b.inCalf,10):null, empty:(b.empty!=null)?parseInt(b.empty,10):null, born:(b.born!=null)?parseInt(b.born,10):null, stillborn:(b.stillborn!=null)?parseInt(b.stillborn,10):null, weaned:(b.weaned!=null)?parseInt(b.weaned,10):null, wean_weight:(b.weanWeight!=null)?Number(b.weanWeight):null, wean_date:b.weanDate||null, status:b.status||null }; }
-  function breedingFromDb(r){ var b={ id:r.local_id, herd:_numIf(r.herd_local_id), season:r.season||'', sire:r.sire||'', females:(r.females!=null)?Number(r.females):null, start:r.start_date||'', end:r.end_date||'', gestation:Number(r.gestation)||283, pdDate:r.pd_date||'', inCalf:(r.in_calf!=null)?Number(r.in_calf):null, empty:(r.empty!=null)?Number(r.empty):null, born:Number(r.born)||0, stillborn:Number(r.stillborn)||0, weaned:(r.weaned!=null)?Number(r.weaned):0, status:r.status||'breeding' }; if(r.wean_weight!=null) b.weanWeight=Number(r.wean_weight); if(r.wean_date) b.weanDate=r.wean_date; return b; }
+  function breedingToDb(b,fid){ return { farm_id:fid, local_id:String(b.id), herd_local_id:(b.herd!=null)?String(b.herd):null, season:b.season||null, sire:b.sire||null, females:(b.females!=null)?parseInt(b.females,10):null, start_date:b.start||null, end_date:b.end||null, gestation:(b.gestation!=null)?parseInt(b.gestation,10):null, pd_date:b.pdDate||null, in_calf:(b.inCalf!=null)?parseInt(b.inCalf,10):null, empty:(b.empty!=null)?parseInt(b.empty,10):null, born:(b.born!=null)?parseInt(b.born,10):null, stillborn:(b.stillborn!=null)?parseInt(b.stillborn,10):null, weaned:(b.weaned!=null)?parseInt(b.weaned,10):null, wean_weight:(b.weanWeight!=null)?Number(b.weanWeight):null, wean_date:b.weanDate||null, status:b.status||null, ...(CAN_BREED_LITTER ? { litter:_litterOk(b.litter) } : {}) }; }
+  /* counts only: {s,t,r,q} = ewes or does carrying one, two, three, four or more */
+  function _litterOk(l){ if(!l || typeof l!=='object') return null; var o={}, n=0; ['s','t','r','q'].forEach(function(k){ var v=parseInt(l[k],10); o[k]=v>0?v:0; n+=o[k]; }); return n?o:null; }
+  function breedingFromDb(r){ var b={ id:r.local_id, herd:_numIf(r.herd_local_id), season:r.season||'', sire:r.sire||'', females:(r.females!=null)?Number(r.females):null, start:r.start_date||'', end:r.end_date||'', gestation:Number(r.gestation)||283, pdDate:r.pd_date||'', inCalf:(r.in_calf!=null)?Number(r.in_calf):null, empty:(r.empty!=null)?Number(r.empty):null, born:Number(r.born)||0, stillborn:Number(r.stillborn)||0, weaned:(r.weaned!=null)?Number(r.weaned):0, status:r.status||'breeding' }; if(r.wean_weight!=null) b.weanWeight=Number(r.wean_weight); if(r.wean_date) b.weanDate=r.wean_date; var _l=_litterOk(r.litter); if(_l) b.litter=_l; return b; }
 
   /* ---- the phone's movements (UK in one app, phase 3 - a port of SA's mobile Phase 0, step 4) ----
      A herd's qty is not the sum of its moves (there is an opening number the farmer types), so the
@@ -2708,7 +2713,9 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     // Breeding — queried separately & resiliently: a farm whose Supabase hasn't run the
     // livestock_breeding migration must still load all its other livestock data.
     var breedings=[];
-    try{ var bd=await selectAll(() => client().from('livestock_breedings').select('*').eq('farm_id',farmId).order('created_at')); if(!bd.error){ note('livestock_breedings', bd.data); breedings=(bd.data||[]).map(breedingFromDb); } }
+    try{ var bd=await selectAll(() => client().from('livestock_breedings').select('*').eq('farm_id',farmId).order('created_at')); if(!bd.error){ note('livestock_breedings', bd.data); breedings=(bd.data||[]).map(breedingFromDb);
+        /* -491: until the column is there, this device keeps its own singles and twins while they still add up to the saved in lamb count */
+        if(!CAN_BREED_LITTER){ var _lb=(global.ST_LS && global.ST_LS.breedings)||[]; breedings.forEach(function(b){ var m=_lb.filter(function(x){ return x && String(x.id)===String(b.id); })[0], l=m && _litterOk(m.litter); if(l && l.s+l.t+l.r+l.q===b.inCalf) b.litter=l; }); } } }
     catch(e){ /* table not migrated yet — ignore */ }
     /* Medicine B1: null (not []) when the tables are not there, so the device keeps its own copy.
        B4 (-480): the four medicine tables are asked for together, one round trip, not four one after another
@@ -3130,6 +3137,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     async removeAnimal(localId){ const fid=farm.active(); if(!fid||localId==null) return; const e=(await client().from('animals').delete().eq('farm_id',fid).eq('local_id',String(localId))).error; if(e) throw e; _srvForgetRows('animals','local_id',[String(localId)]); _lsSnap=null; return true; },
     /* -438-sus5r (U18): a "Register correction" is an ordinary movement and can be deleted, which puts the count back. Moves are
        append-only in saveAll (no prune), so the one the farmer deletes is removed here by key. */
+    /* -491: a birth line taken out of a shared one is newer than its herd row, which would read as "not counted yet"; the herd is sent again */
+    resendHerd(localId){ _srvForgetRows('herds','local_id',[String(localId)]); },
     async removeMove(localId){ const fid=farm.active(); if(!fid||localId==null) return; const e=(await client().from('livestock_moves').delete().eq('farm_id',fid).eq('local_id',String(localId))).error; if(e) throw e; _srvForgetRows('livestock_moves','local_id',[String(localId)]); _lsSnap=null; return true; },
     async removeHerd(localId){ const fid=farm.active(); if(!fid||localId==null) return; const e=(await client().from('herds').delete().eq('farm_id',fid).eq('local_id',String(localId))).error; if(e) throw e; _srvForgetRows('herds','local_id',[String(localId)]); _srvForgetRows('herd_classes','herd_local_id',[String(localId)]); _lsSnap=null; return true; },
     async removeCamp(localId){ const fid=farm.active(); if(!fid||localId==null) return; const e=(await client().from('livestock_fields').delete().eq('farm_id',fid).eq('local_id',String(localId))).error; if(e) throw e; _srvForgetRows('livestock_fields','local_id',[String(localId)]); _lsSnap=null; return true; }
@@ -5666,6 +5675,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
                 storage: storage,
                 importBatch: importBatch,
                 _map: { catToId, catToCode, appToDb, dbToApp },
+                _tLs1: { toDb: breedingToDb, fromDb: breedingFromDb, can: function(v){ if(v!=null) CAN_BREED_LITTER=!!v; return CAN_BREED_LITTER; } },   /* -491 tests */
                 _t478: { treatToDb: treatToDb, treatFromDb: treatFromDb, wd: function(v){ if(v!=null) CAN_TREAT_WD=!!v; return CAN_TREAT_WD; }, det: function(v){ if(v!=null) CAN_TREAT_DET=!!v; return CAN_TREAT_DET; }, medBuyToDb: medBuyToDb, medBuyToDbP: medBuyToDbP, medDispToDbP: medDispToDbP, b4: function(v){ if(v!=null) CAN_MED_B4=!!v; return CAN_MED_B4; }, vetVisitToDb: vetVisitToDb, vetVisitFromDb: vetVisitFromDb, vetReviewToDb: vetReviewToDb, vetReviewFromDb: vetReviewFromDb, buyPid: function(v){ if(v!=null) CAN_MED_BUY_PID=!!v; return CAN_MED_BUY_PID; }, medBuyFromDb: medBuyFromDb, medDispToDb: medDispToDb, medDispFromDb: medDispFromDb },   /* -478: harness access to the treatment row and its wd_basis probe */
                 _prefs: { apply: _profPrefsApply, next: _profPrefsNext },   /* -388: harness access to the prefs whitelist */
                 /* -394: harness access to the follow-up columns' whitelists, probes and one-time moves. */
