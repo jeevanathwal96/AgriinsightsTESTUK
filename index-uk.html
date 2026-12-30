@@ -7,7 +7,7 @@
 
 <meta name="description" content="AgriInsights UK — making farm finances simple for UK farmers. Track costs, plan your season, stay ready for Making Tax Digital and keep your farm records straight."/>
 <meta name="theme-color" content="#1B4332"/>
-<meta name="ai-build" content="uk-2026-12-30-494"/>
+<meta name="ai-build" content="uk-2026-12-30-495"/>
 <meta name="color-scheme" content="light"/>
 <meta property="og:title" content="AgriInsights — Making Farm Finances Simple"/>
 <meta property="og:description" content="The farm finance app built for UK farmers. Track every pound, plan your season, stay MTD-ready — all in one place."/>
@@ -465,7 +465,6 @@ label{font-size:13px;color:var(--t3);font-weight:500;display:block;margin-bottom
 #pg-cashflow .fwd-axis{display:grid;grid-template-columns:62px 1fr 130px;gap:14px;font-size:11px;color:var(--t4);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-top:10px;padding-top:8px;border-top:1px dashed var(--br)}
 #pg-cashflow .fwd-axis .axis-bar{display:flex;justify-content:space-between}
 
-#pg-cashflow .cf-suggestion{margin-top:14px;background:#fff;border:1px solid var(--br);border-left:3px solid var(--bl);border-radius:var(--rs);padding:14px 18px;display:flex;gap:14px;align-items:center;box-shadow:var(--sh)}
 #pg-cashflow .cf-s-icon{width:32px;height:32px;border-radius:8px;background:var(--bp);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px}
 #pg-cashflow .cf-s-h{font-size:13px;font-weight:800;color:var(--t1)}
 #pg-cashflow .cf-s-d{font-size:12px;color:var(--t3);margin-top:1px;line-height:1.5}
@@ -2539,7 +2538,6 @@ tr[data-kb="1"]:focus-visible:not(#_){outline-offset:-2px}
 
 #bgt-hero-deltas{display:none}
 
-#bgt-mode-chip{display:none}
 .bgt-also{margin-top:12px;background:var(--op);border:1px solid var(--or);border-radius:var(--rs);
   padding:10px 12px;display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
 .bgt-also .lb{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
@@ -9535,7 +9533,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
           <div class="chart-title" id="dash-chart-title">6 Month Performance</div>
           <div class="chart-legend">
             <div class="leg-item"><div class="leg-dot" style="background:linear-gradient(180deg,#40916C,#2D6A4F)"></div>Money In</div>
-            <div class="leg-item"><div class="leg-dot" style="background:linear-gradient(180deg,#ED6152,#CB3A2B)"></div>Money Out</div>
+            <div class="leg-item"><div class="leg-dot" style="background:linear-gradient(180deg,#F09A50,#E07B2A)"></div>Money Out</div>
             <div class="leg-item" id="dash-leg-net"><div class="leg-dot" style="background:var(--gd)"></div>Net cash</div>
           </div>
         </div>
@@ -9940,7 +9938,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
         <div>
           <div class="chart-title" id="exp-chart-title">Expense Overview — Last 6 Months</div>
           <div class="chart-legend" style="margin-top:5px">
-            <div class="leg-item"><div class="leg-dot" style="background:linear-gradient(180deg,#ED6152,#CB3A2B)"></div>Expenses</div>
+            <div class="leg-item"><div class="leg-dot" style="background:linear-gradient(180deg,#F09A50,#E07B2A)"></div>Expenses</div>
           </div>
         </div>
         <div class="pills">
@@ -10612,23 +10610,19 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
     <div class="bgt-card" id="bgt-mountain-card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
         <div><div class="bgt-card-h">Your season picture</div><div class="bgt-card-s">Are you where you planned to be by now?</div></div>
-        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-          <span class="bgt-chip mut" id="bgt-mode-chip">Showing Income — click a card above to switch</span>
-          <div class="bgt-mtn-toggle"><button id="bgt-mtn-run" class="on" onclick="bgtMtnMode('run')">Runway</button><button id="bgt-mtn-rib" onclick="bgtMtnMode('rib')">On plan?</button></div>
-        </div>
+        <div class="bgt-mtn-toggle" id="bgt-season-side"><button type="button" data-v="out" onclick="bgtSeason('out')">Money out</button><button type="button" data-v="in" onclick="bgtSeason('in')">Money in</button><button type="button" data-v="both" onclick="bgtSeason('both')">Both</button></div>
       </div>
+      <div class="mc-h" id="bgt-season-h"></div>
+      <div class="mc-s" id="bgt-season-s"></div>
       <div id="bgt-mountain"></div>
-      <div class="bgt-legend" id="bgt-mtn-legend">
-        <span class="bgt-leg"><i class="dash"></i><span>The curve you planned</span></span>
-        <span class="bgt-leg"><i id="bgt-leg-act"></i><span>What actually happened</span></span>
-        <span class="bgt-leg"><i id="bgt-leg-proj" style="opacity:.45"></i><span>Where you&#8217;re heading</span></span>
-      </div>
-      <div class="bgt-cap" id="bgt-cap"></div>
+      <div class="mc-key" id="bgt-mtn-legend"></div>
+      <button type="button" class="mc-lk" id="bgt-mtn-link" onclick="bgtMtnMode(BGT_MTN_MODE==='rib'?'run':'rib')"></button>
+      <div class="mc-how" id="bgt-cap"></div>
     </div>
 
     <div class="bgt-card" id="bgt-cats-card">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-        <div><div class="bgt-card-h" id="bgt-cats-title">Where the money comes from</div><div class="bgt-card-s">Follows the card you clicked above — Income or Spending</div></div>
+        <div><div class="bgt-card-h" id="bgt-cats-title">Where the money comes from</div><div class="bgt-card-s">Shows the side you picked above, money in or money out</div></div>
         <button class="bgt-btn" onclick="bgtAddCat()">+ Add category budget</button>
       </div>
       <div id="bgt-cats"></div>
@@ -13094,7 +13088,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
         <div class="chart-title" id="cf-hist-title">6 Month Performance</div>
         <div class="chart-legend">
           <div class="leg-item"><div class="leg-dot" style="background:linear-gradient(180deg,#40916C,#2D6A4F)"></div>Money In</div>
-          <div class="leg-item"><div class="leg-dot" style="background:linear-gradient(180deg,#ED6152,#CB3A2B)"></div>Money Out</div>
+          <div class="leg-item"><div class="leg-dot" style="background:linear-gradient(180deg,#F09A50,#E07B2A)"></div>Money Out</div>
           <div class="leg-item" id="cf-leg-net"><div class="leg-dot" style="background:var(--gd)"></div>Net cash</div>
         </div>
       </div>
@@ -13147,6 +13141,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
       <div class="cf-a-h" id="cf-fwd-answer-h">Loading forecast…</div>
       <div class="cf-a-s" id="cf-fwd-answer-s">Calculating your projected balance.</div>
       <div class="cf-a-acts" id="cf-fwd-answer-acts" style="display:none"></div>
+      <div id="cf-fwd-answer-td"></div>
     </div>
   </div>
 
@@ -13154,9 +13149,12 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
   
   <div class="cfl-card" id="cfl-line-card" style="display:none">
-    <div class="cfl-h"><span id="cfl-line-title">Cash on hand — next 6 months</span><span class="cfl-toggle"><button id="cfl-mode-line" class="on" onclick="cfChartMode('line')">Line</button><button id="cfl-mode-bars" onclick="cfChartMode('bars')">Bars</button></span></div>
+    <div class="cfl-h mc-hd"><span id="cfl-line-title">Cash on hand — next 6 months</span><span class="cfl-toggle"><button id="cfl-mode-line" class="on" aria-pressed="true" onclick="cfChartMode('line')">Line</button><button id="cfl-mode-bars" aria-pressed="false" onclick="cfChartMode('bars')">Bars</button><button id="cfl-mode-both" aria-pressed="false" onclick="cfChartMode('both')">Both</button></span></div>
     <div id="cfl-line"></div>
-    <div class="cfl-legend" id="cfl-legend"></div>
+    <div class="mc-key" id="cfl-legend"></div>
+    <div class="mc-s" id="cfl-net-note" style="display:none;margin:12px 0 0"></div>
+    <button type="button" class="mc-lk" id="cfl-fig-btn" aria-expanded="false" onclick="cfFigures()">Show the figures</button>
+    <div class="mc-fig" id="cfl-fig" style="display:none"></div>
     <div class="cfl-feeds" id="cfl-feeds"></div>
   </div>
 
@@ -13177,8 +13175,12 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
   </div>
 
   
+  <div class="cfl-card mc-why" id="cfl-why" style="display:none">
+    <div class="mc-whyh"><span>Why <span id="cfl-bd-month">—</span> looks like this<span class="mc-tag" id="cfl-bd-tag" style="display:none">tightest month</span></span><span id="cfl-bd-net"></span></div>
+    <div class="mc-s" id="cfl-why-s"></div>
+    <div class="mc-cols" id="cfl-why-cols"></div>
   <details class="cfl-bd" id="cfl-bd" style="display:none">
-    <summary><span class="bm" id="cfl-bd-month">—</span><span class="btag" id="cfl-bd-tag" style="display:none">tightest month</span><span class="bnet" id="cfl-bd-net"></span><span class="bchev">▾</span></summary>
+    <summary>Show every line<span class="bchev">▾</span></summary>
     <div class="cfl-bd-body">
       <div class="cfl-bd-h2">Everything that hits cash this month</div>
       <div id="cfl-bd-rows"></div>
@@ -13186,6 +13188,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
       <div class="cfl-bd-note">Every line is pulled automatically from where you already capture it — nothing re-entered.</div>
     </div>
   </details>
+  </div>
 
   
   <div class="fwd-chart">
@@ -13201,15 +13204,6 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
         <span>Above zero</span>
       </div>
       <div></div>
-    </div>
-  </div>
-
-  
-  <div class="cf-suggestion" id="cf-suggestion" style="display:none">
-    <div class="cf-s-icon">💡</div>
-    <div class="cf-s-text">
-      <div class="cf-s-h">One thing you could do now</div>
-      <div class="cf-s-d" id="cf-suggestion-text">—</div>
     </div>
   </div>
 
@@ -13363,7 +13357,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 
 </div>
 </div>
-<script src="js/app-3-dc16cab914.js"></script>
+<script src="js/app-3-de82a8c5da.js"></script>
 
 
 <div class="imp-bg" id="imp-hub-bg">
@@ -13922,7 +13916,7 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 <div id="kpi-trail"></div>
 <script id="kpi-detail-js" src="js/app-4-5b74d7d50b.js"></script>
 
-<script id="bg-grid-js" src="js/app-5-9c2b4db19d.js"></script>
+<script id="bg-grid-js" src="js/app-5-ad0bb1871e.js"></script>
 
 <div class="simple-mode-badge" id="simple-badge">Simple View ON</div>
 <style id="ux429">
@@ -14081,7 +14075,6 @@ body.ob4-ckfull #page-tour-fixed{display:none!important}
 .od-sim-h{border-bottom-color:var(--ux-info-bd)!important}
 .od-re-effl{color:var(--ux-mute)!important;opacity:1!important}
 .od-sim-h .x{border-color:var(--ux-bd2)!important;color:var(--ux-t2)!important}
-#pg-cashflow .cf-suggestion{border-left-color:var(--ux-brand-m)!important}
 .bmb-card.chg{border-left-color:var(--ux-brand-m)!important}
 .bgt-hero.info{background:linear-gradient(135deg,var(--gd) 0%,var(--gm) 100%)!important}
 .ie-vbox .vh{background:var(--ux-info-bg)!important;color:var(--ux-brand)!important;border-bottom-color:var(--ux-info-bd)!important}
@@ -14236,6 +14229,53 @@ html body .attn-all{min-height:44px!important}html body .attn-all::after{display
 html body :is(td,.sus-t,.sus-ul) .sus-lnk::after{height:28px!important}   
 html body :is(td,.sus-t,.sus-ul) .sus-lnk{margin-top:6px;margin-bottom:6px}
 }
+
+.mc-svg{display:block;max-width:100%;overflow:visible}
+.mc-svg text{font-family:inherit;font-size:13px;fill:#5b6761}
+.mc-svg .b{font-weight:700;fill:#14211b}.mc-svg .r{font-weight:700;fill:#b3261e}
+.mc-svg:focus{outline:none}.mc-svg:focus-visible{outline:3px solid #8fc7a8;outline-offset:6px;border-radius:8px}
+.mc-key{display:flex;gap:6px 20px;flex-wrap:wrap;font-size:13px;color:#5b6761;margin-top:10px}
+.mc-key i{display:inline-block;width:16px;height:4px;border-radius:2px;margin-right:7px;vertical-align:middle}
+#mc-tip{position:fixed;display:none;pointer-events:none;z-index:99990;background:linear-gradient(#1b3528,#14281f);color:#fff;border-radius:12px;box-shadow:0 10px 28px #08130d4d;padding:9px 16px 11px;gap:4px 24px;justify-content:start;align-items:end;width:max-content;font-size:14px;line-height:1.35}
+#mc-tip .t{grid-column:1/-1;display:flex;gap:10px;align-items:center;font-weight:700}
+#mc-tip em{font-style:normal;font-weight:500;color:#b9d2c4;margin-left:6px}
+#mc-tip .c{font-size:12.5px;font-weight:700;border-radius:99px;padding:2px 10px;white-space:nowrap}
+#mc-tip .c.good{background:#2d8a5a55;color:#c7f2da}#mc-tip .c.warn{background:#e07b2a4d;color:#ffe0bd}#mc-tip .c.bad{background:#e05a4b4d;color:#ffd2cc}#mc-tip .c.mut{background:#ffffff1f;color:#dbe8e0}
+#mc-tip .r{font-size:12.5px;color:#b9d2c4}#mc-tip .r span,#mc-tip .r b{display:block;white-space:nowrap}#mc-tip .r b{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.mc-lk{background:none;border:0;padding:8px 0;min-height:40px;font:inherit;font-size:14px;font-weight:600;color:#1B4332;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.mc-lk:focus-visible{outline:3px solid #8fc7a8;outline-offset:2px;border-radius:6px}
+.mc-h{font-size:20px;line-height:1.3;font-weight:700;color:#14211b;margin:14px 0 2px;letter-spacing:-.01em}
+.mc-s{font-size:14px;line-height:1.5;color:#5b6761;margin:0 0 12px}.mc-s:empty{display:none}
+.mc-how{margin:12px 0 0;font-size:13.5px;line-height:1.5;color:#5b6761}
+.mc-td{display:flex;flex-wrap:wrap;align-items:center;gap:0 18px;border-top:1px solid #14211b1f;margin-top:12px;padding-top:8px;font-size:14px;color:#14211b}
+.mc-tdl{margin:2px 0 8px;padding-left:20px;font-size:14px;line-height:1.5;color:#14211b}.mc-tdl li{margin:5px 0;list-style:disc}
+.mc-tdn{font-size:13px;color:#5b6761}.mc-tdn .mc-lk{font-size:13px;padding:6px 0}
+#pg-cashflow .mc-why{padding:20px 24px}
+.mc-whyh{display:flex;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;font-size:17px;font-weight:700;color:#14211b}
+.mc-whyh>span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.mc-tag{display:inline-block;font-size:12.5px;font-weight:600;background:#fdf1e3;color:#8f3d0c;border-radius:99px;padding:2px 10px;margin-left:8px;white-space:nowrap;vertical-align:middle}
+.mc-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px 36px;margin-top:4px}.mc-cols h4{margin:0 0 6px;font-size:14.5px;font-weight:700;color:#14211b}
+.mc-ln{padding:5px 0;font-size:14px;color:#14211b}.mc-ln p{display:flex;justify-content:space-between;gap:12px;margin:0}.mc-ln b{font-variant-numeric:tabular-nums;white-space:nowrap}.mc-ln i{display:block;height:5px;border-radius:3px;margin-top:3px}
+.mc-fig{overflow-x:auto}.mc-fig table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}.mc-fig th,.mc-fig td{text-align:right;padding:8px 10px 8px 0;border-bottom:1px solid #e3e8e5;white-space:nowrap}.mc-fig th{color:#5b6761;font-weight:600}.mc-fig th:first-child,.mc-fig td:first-child{text-align:left}.mc-fig .n{color:#b3261e}
+#pg-cashflow .mc-why details.cfl-bd{border:0;box-shadow:none;margin:10px 0 0;background:none}
+#pg-cashflow .mc-why details.cfl-bd>summary{padding:8px 0;min-height:40px;font-size:14px;font-weight:600;color:#1B4332}
+#pg-cashflow .mc-why details.cfl-bd[open]>summary{border-bottom:0}#pg-cashflow .mc-why .cfl-bd-body{padding:0}
+#pg-cashflow .cfl-bd-row .amt.out{color:#9a4a10}
+#pg-cashflow .cfl-h.mc-hd{font-size:15px;text-transform:none;letter-spacing:0;color:#14211b;font-weight:700;gap:10px 16px;flex-wrap:wrap;margin-bottom:12px}
+@media(max-width:640px){#mc-tip{padding:8px 12px 9px;gap:4px 13px}#mc-tip .r{font-size:12px}#mc-tip .r b{font-size:13.5px}.mc-cols{grid-template-columns:1fr}#pg-cashflow .mc-why{padding:16px 14px}.mc-h{font-size:18px}}
+
+#bgt-cats .bgt-grph{padding:20px 4px 4px;gap:4px 12px}#bgt-cats .bgt-grph .why{flex:1;font-size:13.5px}#bgt-cats .bgt-grph b{font-size:15px;font-weight:700}#bgt-cats .bgt-grph .tot,#bgt-cats .bgt-grph .tot b{font-size:14px}
+#bgt-cats .bgt-colhead,#bgt-cats .bgt-row{grid-template-columns:minmax(170px,1.3fr) 1.4fr 84px 84px 96px 168px;gap:14px}
+#bgt-cats .bgt-colhead{letter-spacing:.05em;color:#77827c;padding:6px 17px}#bgt-cats .bgt-row{padding:12px 16px}
+#bgt-cats .bgt-cnm{font-size:14.5px;font-weight:600}#bgt-cats .bgt-cnum{font-size:14.5px;font-weight:600}#bgt-cats .bgt-cnum u{display:none;text-decoration:none}
+#bgt-cats .bgt-cfill.part{border-radius:99px 0 0 99px}#bgt-cats .bgt-cfill.over{background:#b3261e;border-radius:0 99px 99px 0}
+#bgt-cats .bgt-ctick{width:2px;margin-left:-1px;background:#14211b}
+.mc-st{font-size:13px;font-weight:600;border-radius:99px;padding:3px 11px;background:#f0f3f1;color:#5b6761;white-space:nowrap}.mc-st.good{background:#dcf2e3;color:#1f6b45}.mc-st.warn{background:#fff4e0;color:#92400e}.mc-st.over{background:#fdecea;color:#a3261b}
+.mc-read summary{cursor:pointer;font-size:14px;font-weight:600;color:#1B4332;min-height:36px;display:flex;align-items:center}.mc-read p{font-size:13.5px;line-height:1.5;color:#5b6761;margin:0 0 6px;max-width:80ch}
+@media(min-width:1001px) and (max-width:1180px){#bgt-cats .bgt-colhead,#bgt-cats .bgt-row{grid-template-columns:minmax(120px,1.3fr) minmax(50px,1fr) 72px 72px 84px 140px;gap:10px;padding-left:10px;padding-right:10px}}
+@media(max-width:1000px){#bgt-cats .bgt-colhead{display:none}#bgt-cats .bgt-row{grid-template-columns:1fr auto;gap:6px 12px}#bgt-cats .bgt-cbar{grid-column:1/-1;grid-row:2}#bgt-cats .bgt-cnum{display:block}#bgt-cats .bgt-cnum u{display:inline}
+#bgt-cats .bgt-cnum.p{grid-row:3;grid-column:1;text-align:left;font-size:13.5px;color:#5b6761}#bgt-cats .bgt-cnum.l{grid-row:3;grid-column:2;font-size:13.5px}#bgt-cats .bgt-cnum.s{grid-row:1;grid-column:2}#bgt-cats .bgt-cstat{grid-column:1/-1;grid-row:4;justify-content:flex-start}#bgt-cats .bgt-grph .why{flex-basis:100%;order:3}#bgt-cats .bgt-rows{margin-top:8px}}
+#pg-cashflow .cf-a-text{flex:1;min-width:0}
 </style>
 <script id="v432-emoji" src="js/app-7-694d2914c1.js"></script>
 <script id="ob433" src="js/app-8-3c1b078fdd.js"></script>
