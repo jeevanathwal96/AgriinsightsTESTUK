@@ -854,6 +854,8 @@ function _sessionUid(){
               if (typeof _rp.conv09 === 'boolean') ST_RAIN.conv09 = _rp.conv09;
               if (_rp.soils) ST_RAIN.soils = _rp.soils;
               if (_rp.nvz === true || _rp.nvz === false) ST_RAIN.nvz = _rp.nvz;
+              /* "Not sure" on another device takes a Yes or No back. Only when the server held this device's answer before: a server that was never told is not a "Not sure" */
+              else if (_rp.nvz === null && ST_RAIN.nvz != null) { var _rb = AI.profile && AI.profile.rainBase && AI.profile.rainBase(); if (_rb && _rb.nvz === ST_RAIN.nvz) ST_RAIN.nvz = null; }
               if (_rp.fitMm || _rp.fitDays) ST_RAIN.rule = { fitMm: _rp.fitMm || 20, fitDays: _rp.fitDays || 7, set: true };
               /* A cleared figure travels too: the key is always sent, null included. */
               if ('drillDays' in _rp || 'drillContractor' in _rp) { ST_RAIN.drillDays = _rp.drillDays || null; ST_RAIN.drillContractor = !!_rp.drillContractor; }

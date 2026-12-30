@@ -65,7 +65,7 @@
     var fr = R.fert.filter(function (r) { return r.kgN === null; }), per = R.fN > 0 ? (src['Fertiliser'] || 0) / R.fN : 0;
     if (fr.length) out.push({ k: 'fert', area: 'Fertiliser', holds: true, n: fr.length, t: fr.reduce(function (s, r) { var p = r.nPct != null ? r.nPct : pctFrom(r.product), q = r.qtyUnit === 'kg/ha' ? r.qty * (r.ha || 0) : r.qtyUnit === 't/ha' ? r.qty * 1000 * (r.ha || 0) : r.qtyUnit === 't' ? r.qty * 1000 : r.qtyUnit === 'kg' ? r.qty : 0; return s + (p > 0 && q > 0 ? q * p / 100 * per : 0); }, 0), rows: fr,
       words: pl(fr.length, 'fertiliser record is', 'fertiliser records are') + ' missing the N % or the amount', cta: 'Add what’s missing' });
-    else if (!R.fert.length && P.fertGbp[y] > 0 && !none['fert:' + y]) out.push({ k: 'fertnone', area: 'Fertiliser', holds: true, t: 0, gbp: P.fertGbp[y], words: gbp(P.fertGbp[y]) + ' of fertiliser bought, nothing recorded on fields', cta: 'Answer' });
+    else if (!R.fert.length && P.fertOpen[y] > 0) out.push({ k: 'fertnone', area: 'Fertiliser', holds: true, t: 0, gbp: P.fertOpen[y], words: gbp(P.fertOpen[y]) + ' of fertiliser bought, nothing recorded on fields', cta: 'Answer' });
     var li = R.lime.filter(function (r) { return !(r.tonnes > 0); });
     if (li.length) out.push({ k: 'lime', area: 'Lime', holds: true, t: 0, n: li.length, rows: li, words: pl(li.length, 'lime record is', 'lime records are') + ' missing the tonnes', cta: 'Add the tonnes' });
     out.forEach(function (x) { x.y = +y; });
@@ -211,7 +211,9 @@
     if (a === 'more') { _ui.more[v] = true; redraw(); return; }
     if (a === 'save') { save(v); return; }
     if (a === 'use') { var p = v.split(':'), y = +p[1], bf = total(y), st = set(), m = Object.assign({}, st.fuelUse || {}); if (p[0]) m[y] = p[0]; else delete m[y]; st.fuelUse = m; A().save(); if (p[0]) done(y, bf, p[0] === 'log' ? 'Using the fuel log' : 'Using the bills'); else { _ui.last = null; redraw(); } return; }
-    if (a === 'none') { var s2 = set(), o = Object.assign({}, s2.gapNone || {}); o[v] = true; s2.gapNone = o; _ui.open = null; A().save('Saved'); redraw(); return; }
+    if (a === 'none') { var s2 = set(), o = Object.assign({}, s2.gapNone || {});
+      if (/^fert:/.test(v) && W.susBills) W.susBills.fertKeys(v.slice(5)).forEach(function (k) { o[k] = true; }); else o[v] = true;   /* "in store" answers the bills there now, not next month's */
+      s2.gapNone = o; _ui.open = null; A().save('Saved'); redraw(); return; }
     if (a === 'go') { var ov = document.getElementById('sus-ask-ov'); if (ov) ov.classList.remove('on'); W.nav(v === 'money' ? 'expenses' : 'crop'); return; }
     if (a === 'tab') { if (W._susHealthUi) { W._susHealthUi.tab = v; if (v === 'na') W._susHealthUi.hf = { kind: '' }; } var o2 = document.getElementById('sus-ask-ov'); if (o2) o2.classList.remove('on'); redraw(); }
   }

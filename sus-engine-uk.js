@@ -2035,7 +2035,7 @@
        the year not housed, the rest through the store the farmer named (slurry or FYM), then spread */
     var storeOf = function (g, h, dairy) {        /* N losses, EF3 and methane for one housing group's store */
       var sys = h && (h.system === 'slurry' || h.system === 'fym' || h.system === 'both') ? h.system : null, crust = h && /^(crust|none|cover)$/.test(h.crust || '') ? h.crust : null;
-      var pct = sys === 'both' ? num(h.slurryPct) : null; if (sys === 'both' && !(pct >= 0 && pct <= 100)) { sys = 'slurry'; tag('slurry share of the manure not answered, so all of it is counted as slurry, as the store check does'); ask('system:' + g); }
+      var pct = sys === 'both' ? num(h.slurryPct) : null; if (sys === 'both' && !(pct !== null && pct >= 0 && pct <= 100)) { sys = 'slurry'; tag('slurry share of the manure not answered, so all of it is counted as slurry, as the store check does'); ask('system:' + g); }
       /* -473 (S6, audit P2-7): unanswered is slurry here too, as the store check counts it: one answer, the cautious side (slurry gives the higher methane) */
       if (!sys) { tag('how the housed manure is kept (' + g + ') not answered, so it is counted as slurry, the higher figure, as the store check does'); ask('system:' + g); sys = 'slurry'; }
       var sh = sys === 'slurry' ? 1 : sys === 'both' ? pct / 100 : 0;

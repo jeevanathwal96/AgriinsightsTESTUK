@@ -301,6 +301,7 @@
       rainNormal: (typeof W.rnNormalMonthly === 'function') ? W.rnNormalMonthly() : null,
       rainWet: rainWet(t),   /* -439-sus6 (L7): a 1-in-5 wet season from the farm's Rainfall normal (80th percentile of ~30 ERA5 seasons) */
       nvz: (function () { var nv = (typeof W.ukNvzStatus === 'function') ? W.ukNvzStatus() : { inNvz: null };
+        if (nv.how === 'legacy-crops-tick' && st.nvzAsk === 'unsure') nv = Object.assign({}, nv, { inNvz: null, how: 'unknown' });   /* "Not sure" given since the old Crops tick */
         /* -447 (web test P1-14): an NVZ answer belongs to the nation it was given under. The farm's nation changed since: asked again
            (nvzSeen remembers the nation and the answer; a new answer, here or in Rainfall, takes the current nation). */
         if ((nv.inNvz === true || nv.inNvz === false) && nv.editable !== false) { var nk0 = nationKey(), sn = st.nvzSeen;
@@ -512,8 +513,6 @@
   function setupDone() { var st = set().setup || {}; return !!st.finishedAt; }
   function renderSustain() {
     var el = document.getElementById('sus-body'); if (!el) return;
-    /* -473 (S7, owner pick a): the "Pilot" label stays for signed-in pilot farms, never on the sample farm */
-    var plb = document.getElementById('sus-pilot'); if (plb) plb.hidden = !!(typeof W.d8IsDemo === 'function' && W.d8IsDemo());
     var ysl = document.getElementById('sus-yearslot'); if (ysl) ysl.innerHTML = '';   /* the health view puts the year picker back */
     if (!on()) { el.innerHTML = '<div class="sus-card"><b>Sustainability is switched off in this browser.</b></div>'; return; }
     var c = compute();
@@ -555,10 +554,12 @@
   /* -453 (UK-008, owner sign-off 28 Nov, option a): the Livestock legal gaps (CPH, holding register, medicine book, TB,
      the inventory) count here too - read from the app (ukLivestockLegalGaps), never stored as Sustainability jobs. Live -450
      said "Nothing by law" while Livestock said a CPH is required before keeping cattle. */
-  function lsGaps() { try { return typeof W.ukLivestockLegalGaps === 'function' ? (W.ukLivestockLegalGaps() || []) : []; } catch (er) { return []; } }
+  /* jobs: this page's own. A late sheep inventory is on both lists, so it is counted once, as the job (it says how late) */
+  function lsGaps(jobs) { try { var own = (jobs || []).some(function (j) { return j.open && /^sheep-return/.test(String(j.rule_id || j.local_id || '')); });
+    return typeof W.ukLivestockLegalGaps === 'function' ? (W.ukLivestockLegalGaps() || []).filter(function (g) { return !(own && g.key === 'inventory'); }) : []; } catch (er) { return []; } }
   W.susLsGaps = lsGaps;
   function lawPill(jobs) {
-    var law = (jobs || []).filter(function (j) { return j.open && j.kind === 'law'; }), lt = lawLater(jobs), lg = lsGaps(), n = law.length + lg.length;
+    var law = (jobs || []).filter(function (j) { return j.open && j.kind === 'law'; }), lt = lawLater(jobs), lg = lsGaps(jobs), n = law.length + lg.length;
     if (n) return ['a', pl(n, 'job') + ' by law' + (lt.length ? ', ' + N(lt.length) + ' due later' : '')];
     if (lt.length) return ['a', 'Due later: ' + pl(lt.length, 'job') + ' by law'];
     return ['g', 'Nothing by law'];
@@ -1037,7 +1038,12 @@
       case 'print': printPack(); return;
       case 'go': case 'jobgo': goTo(v); return;
       case 'job': var p = v.split('|'); taskSet(p[0], p[1]); return;
-      case 'nvz': if (v === 'unsure') { st.nvzAsk = 'unsure'; _cache.key = null; save(); setupRender(); redraw(); return; } st.nvzAsk = null;   /* -440 (UX-09): "Not sure" is an answer; the NVZ rules apply until it is known */
+      case 'nvz': if (v === 'unsure') { st.nvzAsk = 'unsure';
+        /* "Not sure" after a Yes or No takes that answer back (Rainfall and Crops hold it too), or a No kept the limit off */
+        var _un = (st.nvzSeen && st.nvzSeen.by) || {}; delete _un[nationKey()]; st.nvzSeen = null;
+        try { if (W.ST_CROP && W.ST_CROP.compliance && W.ST_CROP.compliance.nvzInZone) W.ST_CROP.compliance.nvzInZone = false; } catch (er) {}
+        if (W.ST_RAIN) { W.ST_RAIN.nvz = null; W.ST_RAIN.spreadHide = ''; W.ST_RAIN.prefsSet = true; try { if (typeof W.rnPersist === 'function') W.rnPersist(); } catch (er) {} }
+        _cache.key = null; save(); setupRender(); redraw(); return; } st.nvzAsk = null;   /* -440 (UX-09): "Not sure" is an answer; the NVZ rules apply until it is known */
         var _nb = (st.nvzSeen && st.nvzSeen.by) || {}; _nb[nationKey()] = (v === 'yes');   /* -474 (SUS-13): kept per nation */
         st.nvzSeen = { n: nationKey(), v: v === 'yes', by: _nb }; save();   /* -447 (P1-14): answered for this nation */
         if (typeof W.rnSetNvz === 'function') W.rnSetNvz(v); else { W.ST_RAIN.nvz = v === 'yes'; W.ST_RAIN.prefsSet = true; } try { if (W.ST_CROP && W.ST_CROP.compliance) W.ST_CROP.compliance.nvzInZone = (v === 'yes'); } catch (er) {} _cache.key = null; setupRender(); redraw(); return;
@@ -1125,7 +1131,7 @@
     if (p[0] === 'set') { st[p[1]] = rangeNum(t, v, 0, 99999, st[p[1]]); save(); setupRender(); return; }
     if (p[0] === 'herdqty' || p[0] === 'herdcls') {
       var h = ((W.ST_LS && W.ST_LS.herd) || []).filter(function (x) { return String(x.id) === p[1]; })[0]; if (!h) return;
-      var n = Math.floor(num(v)); if (!(n >= 0) || n > 1000000) { if (typeof W.toast === 'function') W.toast('Type a whole number', 'info'); try { t.value = p[0] === 'herdqty' ? (h.qty || 0) : ((h.classes[+p[2]] || {}).n || 0); } catch (er) {} return; }
+      var n = num(v) === null ? NaN : Math.floor(num(v)); if (!(n >= 0) || n > 1000000) { if (typeof W.toast === 'function') W.toast('Type a whole number', 'info'); try { t.value = p[0] === 'herdqty' ? (h.qty || 0) : ((h.classes[+p[2]] || {}).n || 0); } catch (er) {} return; }
       if (p[0] === 'herdqty') { h.qty = n; if (h.classes && h.classes.length === 1) h.classes[0].n = n; }
       else { h.classes[+p[2]].n = n; h.qty = h.classes.reduce(function (a, k) { return a + (Number(k.n) || 0); }, 0); }
       saveLivestock(); _cache.key = null; if (typeof W.toast === 'function') W.toast('Saved in Livestock', 'success'); setupRender(); redraw(); return;
@@ -1264,7 +1270,7 @@
   function moveSave() {
     var on0 = val('sus-m-on'), q = num(val('sus-m-qty')), k = num(val('sus-m-kgn')), kind = val('sus-m-kind'), fld = val('sus-m-field'), ar = num(val('sus-m-area'));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(on0)) { W.toast && W.toast('When was it?', 'info'); return; }
-    if (!(q > 0) && !(k >= 0)) { W.toast && W.toast('How much?', 'info'); return; }
+    if (!(q > 0) && !(k > 0)) { W.toast && W.toast('How much was moved?', 'info'); return; }   /* a blank box is not 0 */
     if (ar !== null && !(ar > 0)) { W.toast && W.toast('The area must be more than 0 ha', 'info'); return; }
     var L0 = kind === 'spread' && fld ? landOf(fld) : null;
     var m = { id: uid('mm'), kind: kind, on: on0, manure: val('sus-m-man'), qty: q, unit: val('sus-m-unit') || 't', kgN: k !== null && k >= 0 ? k : null, toName: String(val('sus-m-to')).slice(0, 120), toCph: String(val('sus-m-cph')).slice(0, 20),

@@ -4353,6 +4353,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   };
   const profile = {
     /* -442-sus7 (B8): ai-auth's hydrate has just taken the server's rain settings into ST_RAIN */
+    rainBase(){ return _rainBaseGet(); },
     rainAdopted(p){ if(typeof p === 'string'){ try{ p = JSON.parse(p); }catch(e){ p = null; } } _rainBaseSet(p); },
     // Update only the fields actually provided — never null out an existing value.
     // Core columns (always present) save first and independently of the
