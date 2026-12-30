@@ -920,7 +920,30 @@
   var HINT = { cattle: /genetic dam|surrogate dam|^sire|passport|breed code|bcms|\bcts\b|cattle|bovine|calving|herd ?(mark|number)/i, sheep: /flock|year of birth|ewe|\bram\b|lambing|sheep|ovine|batch|number of (animals|sheep)/i };
   function cphDigits(s) { var d = String(s || '').replace(/[^0-9]/g, ''); return d.length >= 6 && d.length <= 12 ? d : null; }
   function tagKey(t) { return String(t || '').replace(/\s+/g, '').toUpperCase(); }
+  /* -494: CTS Online's own downloads ("Cattle on Holding", "Cattle Details") have no headings. Column B is the kind of row, so they are read by the layout in
+     the CTS Online help (downloadsgeneralhelp_en, cattledetailsdownloadhelp_en, read 30 Dec 2026) and handed on with headings. Rows BCMS has not finished with (Q, M) are named, not added. */
+  function ctsRead(text) {
+    var L = String(text || '').replace(/^\uFEFF/, '').split(/\r\n|\n|\r/).filter(function (l) { return l.trim() !== ''; }).map(function (l) { return splitCsv(l, ','); });
+    var TAG = /^[A-Z]{2} ?[0-9][0-9 ]{9,15}$/i, KIND = /^[HAQMOCT]$/, det = false, H = [], map = [], extra = [], mv = {}, q = function (x) { return '"' + String(x || '').replace(/"/g, '') + '"'; };
+    if (L.length < 2 || !L.slice(1).every(function (c) { return KIND.test(c[1] || ''); })) return null;
+    var A = []; L.forEach(function (c, i) { if (c[1] === 'A') A.push([c, i + 1]); });
+    if (!A.length || !A.some(function (x) { return x[0].slice(3, 7).some(function (v) { return TAG.test(v); }); })) return null;
+    det = A.some(function (x) { return x[0][3] === 'ET' && TAG.test(x[0][4] || '') && TAG.test(x[0][6] || ''); });
+    if (det) L.forEach(function (c) { if (c[1] !== 'M') return; var k = tagKey(c[6] || c[4]), d = parseDate(c[9]); if (d && (!mv[k] || d >= mv[k].d)) mv[k] = { d: d, off: c[11] === '2' }; });
+    A.forEach(function (x) { var c = x[0], r;
+      if (det) { var m = mv[tagKey(c[6] || c[4])]; r = [c[6] || c[4], c[9], c[8], c[7], c[10], m && !m.off ? m.d : '', m && m.off ? m.d : '']; }
+      else { var i = c[3] === 'ET' ? 4 : 3; r = [c[i], c[i + 1], c[i + 2], c[i + 3], c[i + 4], c[i + 7], '']; }
+      H.push(r.map(q).join(',')); map.push(x[1]); });
+    if (!det) L.forEach(function (c, i) { if (c[1] === 'Q' || c[1] === 'M') extra.push({ line: i + 1, why: (c[1] === 'Q' ? 'a birth' : 'a move') + ' BCMS has not finished with yet' }); });
+    return { text: 'Cattle on Holding ' + L[0].slice(2).join(' ') + '\nEar tag,Breed,Sex,Date of birth,Genetic dam,Date on,Date off\n' + H.join('\n'), map: map, extra: extra };
+  }
   function parseRegisterCsv(text, today, opts) {
+    var C = ctsRead(text); if (!C) return parseRegisterRows(text, today, opts);
+    var o = parseRegisterRows(C.text, today, opts);
+    o.refused = o.refused.map(function (r) { return r.line > 2 ? { line: C.map[r.line - 3], why: r.why } : r; }).concat(o.wrongHolding ? [] : C.extra).sort(function (a, b) { return a.line - b.line; }); o.official = 'CTS';
+    return o;
+  }
+  function parseRegisterRows(text, today, opts) {
     opts = opts || {};
     var out = { rows: [], refused: [], columns: {}, dropped: [], species: null, speciesFrom: null, ask: null, clash: null, kind: 'snapshot', holdings: [], wrongHolding: null,
                 asOf: null, asOfFrom: null, dataRows: 0, refusedShare: 0, rightFileAsk: false };
