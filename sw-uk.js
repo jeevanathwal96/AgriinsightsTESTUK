@@ -25,7 +25,7 @@ var PRECACHE = [
   './js/app-0-19a4352870.js',   /* dist build: inline script 0 */
   './js/app-1-b878f47c37.js',   /* dist build: inline script 1 */
   './js/app-2-08f2585cec.js',   /* dist build: inline script 2 */
-  './js/app-3-de82a8c5da.js',   /* dist build: inline script 3 */
+  './js/app-3-0b84974eb7.js',   /* dist build: inline script 3 */
   './js/app-4-5b74d7d50b.js',   /* dist build: inline script 4 */
   './js/app-5-ad0bb1871e.js',   /* dist build: inline script 5 */
   './js/app-6-51946c10df.js',   /* dist build: inline script 6 */
