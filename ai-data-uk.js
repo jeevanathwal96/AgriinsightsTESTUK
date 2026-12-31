@@ -427,6 +427,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   let CAN_TREAT_DET     = false;   /* medicine B1: livestock_treatments.details (tools/uk-med-b1.sql) */
   let CAN_MED_BUY_PID   = false;
   let CAN_LS_R3         = false;   /* livestock_sold, livestock_sheets, animals.start_* (tools/uk-ls3-sales-profit.sql) */
+  let CAN_LS_R4         = false;   /* livestock_tags (tools/uk-ls4-tags.sql) */
   let CAN_LS_R2         = false;   /* livestock_weights, livestock_births (tools/uk-ls2-weights-births.sql) */
   let CAN_MED_B4        = false;   /* medicine B4: livestock_med_buys.details, livestock_med_disposals.details, livestock_vet_visits, livestock_vet_reviews (tools/uk-med-b4.sql) */   /* -479a: livestock_med_buys.pid (tools/uk-479a-med-buy-pid.sql) */
   let CAN_MED_B1        = false;   /* medicine B1: livestock_med_buys + livestock_med_disposals (same script) */   /* -478: livestock_treatments.wd_basis (tools/uk-478-treat-wd-basis.sql) */
@@ -569,7 +570,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     ['loans','start_ym'],   /* -469 (XC-08) */
     ['livestock_breedings','litter'],   /* -491 */
     ['livestock_weights','local_id'], ['livestock_births','local_id'],   /* Livestock release 2 */
-    ['livestock_sold','local_id'], ['livestock_sheets','local_id'], ['animals','start_value']   /* Livestock release 3 */
+    ['livestock_sold','local_id'], ['livestock_sheets','local_id'], ['animals','start_value'],   /* Livestock release 3 */
+    ['livestock_tags','local_id']   /* Livestock release 4 */
   ];
 
   async function probeCaps(farmId){
@@ -656,6 +658,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     CAN_MED_B4         = keep(CAN_MED_B4, 'livestock_med_buys','details') && keep(CAN_MED_B4, 'livestock_med_disposals','details') && keep(CAN_MED_B4, 'livestock_vet_visits','local_id') && keep(CAN_MED_B4, 'livestock_vet_reviews','local_id');
     CAN_LS_R2          = keep(CAN_LS_R2, 'livestock_weights','local_id') && keep(CAN_LS_R2, 'livestock_births','local_id');
     CAN_LS_R3          = keep(CAN_LS_R3, 'livestock_sold','local_id') && keep(CAN_LS_R3, 'livestock_sheets','local_id') && keep(CAN_LS_R3, 'animals','start_value');
+    CAN_LS_R4          = keep(CAN_LS_R4, 'livestock_tags','local_id');
     CAN_INPUT_NI      = keep(CAN_INPUT_NI,      'crop_inputs','bbch');
     CAN_ORCH_NI       = keep(CAN_ORCH_NI,       'orchard_sprays','bbch');
     CAN_LAND_NI       = keep(CAN_LAND_NI,       'crop_lands','field_ref');
@@ -954,7 +957,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   /* Every table each area loads. A load that is read but NOT laid (the area still has something unsent) must not become what this device
      is compared with: the screen shows the older copy, so every row another device changed or deleted would look like an edit made here,
      and in the tables saved whole, every row it added would look like one removed here. */
-  var _AREA_T={ livestock:['livestock_fields','herds','herd_classes','livestock_benchmarks','livestock_moves','livestock_treatments','animals','livestock_health','livestock_breedings','livestock_med_buys','livestock_med_disposals','livestock_vet_visits','livestock_vet_reviews','livestock_weights','livestock_births','livestock_sold','livestock_sheets'],
+  var _AREA_T={ livestock:['livestock_fields','herds','herd_classes','livestock_benchmarks','livestock_moves','livestock_treatments','animals','livestock_health','livestock_breedings','livestock_med_buys','livestock_med_disposals','livestock_vet_visits','livestock_vet_reviews','livestock_weights','livestock_births','livestock_sold','livestock_sheets','livestock_tags'],
     crops:['crop_lands','crop_events','crop_inputs','crop_compliance_areas','crop_compliance_settings','crop_compliance_logs','crop_compliance_docs','crop_compliance_readings','crop_compliance_log_photos'],
     orchard:['orchard_blocks','orchard_block_docs','orchard_pricing','orchard_pricing_others','orchard_sprays','orchard_harvest','orchard_compliance_items','orchard_compliance_docs','orchard_compliance_checks','orchard_compliance_readings'],
     plan:['plan_crops','plan_events'], workers:['workers','worker_settings','worker_ledger','worker_leave_log','worker_docs','payroll_entries','pay_runs','pay_run_applied'], rules:['category_rules'] };
@@ -985,6 +988,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     livestock_med_buys:function(r,f){ return medBuyToDbP(medBuyFromDb(r),f); }, livestock_med_disposals:function(r,f){ return medDispToDbP(medDispFromDb(r),f); },
     livestock_vet_visits:function(r,f){ return vetVisitToDb(vetVisitFromDb(r),f); }, livestock_vet_reviews:function(r,f){ return vetReviewToDb(vetReviewFromDb(r),f); },
     livestock_weights:function(r,f){ return lsWeightToDb(lsWeightFromDb(r),f); }, livestock_births:function(r,f){ return lsBirthToDb(lsBirthFromDb(r),f); },
+    livestock_tags:function(r,f){ return lsTagToDb(lsTagFromDb(r),f); },
     livestock_sold:function(r,f){ return lsSoldToDb(lsSoldFromDb(r),f); }, livestock_sheets:function(r,f){ return lsSheetToDb(lsSheetFromDb(r),f); },
     crop_lands:function(r,f){ return landToDb(landFromDb(r),f); }, crop_events:function(r,f){ return cevToDb(cevFromDb(r),f); }, crop_inputs:function(r,f){ return cinToDb(cinFromDb(r),f); },
     orchard_blocks:function(r,f){ return obToDb(obFromDb(r),f); }, orchard_pricing:function(r,f){ return opToDb(r.block_local_id,opFromDb(r,[]),f); },
@@ -1045,7 +1049,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     var marks=await _delMarks(fid), n=0; if(marks) ask.forEach(function(a){ n+=_delDrop(a, marks, fid, false); }); return n;
   }
   /* A catch-up save runs before anything has loaded: read what the server holds first, so untouched records are not sent. */
-  var _PRIME_T={ livestock:['livestock_fields','herds','herd_classes','livestock_moves','livestock_treatments','animals','livestock_breedings','livestock_med_buys','livestock_med_disposals','livestock_vet_visits','livestock_vet_reviews','livestock_weights','livestock_births','livestock_sold','livestock_sheets'],
+  var _PRIME_T={ livestock:['livestock_fields','herds','herd_classes','livestock_moves','livestock_treatments','animals','livestock_breedings','livestock_med_buys','livestock_med_disposals','livestock_vet_visits','livestock_vet_reviews','livestock_weights','livestock_births','livestock_sold','livestock_sheets','livestock_tags'],
     crops:['crop_lands','crop_events','crop_inputs'], orchard:['orchard_blocks','orchard_pricing','orchard_sprays','orchard_harvest'], fuel:['fuel_issues'], documents:['farm_documents'], rules:['category_rules'] };
   async function _catchPrime(area){
     var fid=farm.active(); if(!fid) return;
@@ -2507,6 +2511,9 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
   function lsWeightFromDb(r){ var w={ id:r.local_id, n:Number(r.seq)||0, herd:_numIf(r.herd_id), on:r.weighed_on, kg:Number(r.kg), how:r.how||'scale' };
     if(r.animal_id) w.animal=r.animal_id; if(r.tag) w.tag=r.tag; if(r.class) w.cls=r.class; if(r.event) w.event=r.event; if(r.head!=null) w.head=Number(r.head);
     if(r.source) w.src=r.source; if(r.batch) w.batch=r.batch; if(r.file_name) w.file=r.file_name; if(r.removed_at) w.removedAt=r.removed_at; return w; }
+  /* Livestock release 4: an electronic number an animal has or had. off = lost or replaced. */
+  function lsTagToDb(t,fid){ return { farm_id:fid, local_id:String(t.id), animal_id:String(t.animal), eid:String(t.n), kind:t.k==='official'?'official':'management', added_on:t.on, off_on:t.off||null, removed_at:t.removedAt||null }; }
+  function lsTagFromDb(r){ var t={ id:r.local_id, animal:r.animal_id, n:r.eid, k:r.kind, on:r.added_on }; if(r.off_on) t.off=r.off_on; if(r.removed_at) t.removedAt=r.removed_at; return t; }
   function lsBirthToDb(b,fid){ return { farm_id:fid, local_id:String(b.id), event:b.type||'calving', event_id:b.ev||null, herd_id:(b.herd!=null&&b.herd!=='')?String(b.herd):null, animal_id:b.animal||null, tag:b.tag||null,
       born_on:b.date, born_time:b.time||null, young:parseInt(b.young,10)||0, dead:parseInt(b.dead,10)||0, ease:b.ease||null, sire:b.sire||null, calves:Array.isArray(b.calves)?b.calves:[],
       dams:(b.dams!=null)?parseInt(b.dams,10):null, sets:Array.isArray(b.sets)?b.sets:null, note:b.note||null, removed_at:b.removedAt||null }; }
@@ -2768,7 +2775,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
       CAN_MED_B1?_medQ('livestock_med_buys'):null, CAN_MED_B1?_medQ('livestock_med_disposals'):null,
       CAN_MED_B4?_medQ('livestock_vet_visits'):null, CAN_MED_B4?_medQ('livestock_vet_reviews'):null,
       CAN_LS_R2?_medQ('livestock_weights'):null, CAN_LS_R2?_medQ('livestock_births'):null,
-      CAN_LS_R3?_medQ('livestock_sold'):null, CAN_LS_R3?_medQ('livestock_sheets'):null ]);
+      CAN_LS_R3?_medQ('livestock_sold'):null, CAN_LS_R3?_medQ('livestock_sheets'):null,
+      CAN_LS_R4?_medQ('livestock_tags'):null ]);
     /* weights and calvings: null when the tables did not answer, so the device keeps its own copy */
     var lsW=null, lsB=null, _w=_med[4], _b=_med[5];
     if(_w && !_w.error){ noteNew('livestock_weights', _w.data); lsW=(_w.data||[]).map(lsWeightFromDb); } else if(_w) console.warn('weights load', _w.error);
@@ -2776,6 +2784,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     /* sold animals and kill sheets belong together, so both answer or this device keeps its own */
     var lsS=null, lsK=null, _so=_med[6], _ks=_med[7];
     if(_so && _ks && !_so.error && !_ks.error){ noteNew('livestock_sold', _so.data); noteNew('livestock_sheets', _ks.data); lsS=(_so.data||[]).map(lsSoldFromDb); lsK=(_ks.data||[]).map(lsSheetFromDb); } else if(_so) console.warn('sales load', _so.error||(_ks&&_ks.error));
+    var lsT=null, _tg=_med[8]; if(_tg && !_tg.error){ noteNew('livestock_tags', _tg.data); lsT=(_tg.data||[]).map(lsTagFromDb); } else if(_tg) console.warn('tags load', _tg.error);
     var _live=function(x){ return !x.removedAt; }, _gone=function(x){ return !!x.removedAt; };
     if(CAN_MED_B1){ try{
       var mb=_med[0], md=_med[1];
@@ -2797,7 +2806,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
              removedTreatments:(tr.data||[]).filter(function(r){ return !!r.removed_at; }).map(treatFromDb),
              animals:animals, health:(he.data||[]).map(healthFromDb), breedings:breedings,
              stockRecon:_lsRecon, animalsOff:animalsOff, medBuys:medBuys, medDisposals:medDisposals, vetVisits:vetVisits, vetReviews:vetReviews,
-             weights:lsW&&lsW.filter(_live), weightsOff:lsW&&lsW.filter(_gone), births:lsB&&lsB.filter(_live), birthsOff:lsB&&lsB.filter(_gone),
+             weights:lsW&&lsW.filter(_live), weightsOff:lsW&&lsW.filter(_gone), births:lsB&&lsB.filter(_live), birthsOff:lsB&&lsB.filter(_gone), tags:lsT&&lsT.filter(_live), tagsOff:lsT&&lsT.filter(_gone), tagsRaw:(peek&&lsT)?_tg.data:null,
              sold:lsS&&lsS.filter(_live), soldOff:lsS&&lsS.filter(_gone), sheets:lsK&&lsK.filter(_live), sheetsOff:lsK&&lsK.filter(_gone), salesRaw:(peek&&lsS)?[_so.data,_ks.data]:null, animalsOffRows:animalsOffRows };
   };
 
@@ -3082,7 +3091,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     async saveAll(stls){
       if(!stls) return;
       const fid=farm.active(); if(!fid) return;
-      const snap=JSON.stringify({c:stls.fields,h:stls.herd,b:stls.benchmarks,m:stls.moves,t:stls.treatments,rt:stls.removedTreatments,a:stls.animals,br:stls.breedings,mb:stls.medBuys,md:stls.medDisposals,vv:stls.vetVisits,vr:stls.vetReviews,w:stls.weights,wo:stls.weightsOff,bi:stls.births,bo:stls.birthsOff,so:stls.sold,sx:stls.soldOff,ks:stls.sheets,kx:stls.sheetsOff});
+      const snap=JSON.stringify({c:stls.fields,h:stls.herd,b:stls.benchmarks,m:stls.moves,t:stls.treatments,rt:stls.removedTreatments,a:stls.animals,br:stls.breedings,mb:stls.medBuys,md:stls.medDisposals,vv:stls.vetVisits,vr:stls.vetReviews,w:stls.weights,wo:stls.weightsOff,bi:stls.births,bo:stls.birthsOff,so:stls.sold,sx:stls.soldOff,ks:stls.sheets,kx:stls.sheetsOff,tg:stls.tags,tx:stls.tagsOff});
       if(snap===_lsSnap) return;
       const camps=(stls.fields||[]), herds=(stls.herd||[]), bench=(stls.benchmarks||{});
       const moves=(stls.moves||[]), treats=(stls.treatments||[]), animals=(stls.animals||[]);
@@ -3192,6 +3201,9 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
         await _sendChanged('livestock_sheets', (stls.sheets||[]).concat(stls.sheetsOff||[]).filter(function(s){ return s && s.id!=null && _okd(s.on); }).map(function(s){ return lsSheetToDb(s,fid); }));
         await _sendChanged('livestock_sold', (stls.sold||[]).concat(stls.soldOff||[]).filter(function(r){ return r && r.id!=null && _okd(r.on); }).map(function(r){ return lsSoldToDb(r,fid); }));
       }catch(ke){ _breedErr=_breedErr||ke; console.warn('Sales or kill sheets not saved online yet', ke); } }
+      if(CAN_LS_R4){ try{
+        await _sendChanged('livestock_tags', (stls.tags||[]).concat(stls.tagsOff||[]).filter(function(t){ return t && t.id!=null && t.animal!=null && /^\d{15}$/.test(String(t.n||'')) && t.on; }).map(function(t){ return lsTagToDb(t,fid); }));
+      }catch(te){ _breedErr=_breedErr||te; console.warn('Electronic tags not saved online yet', te); } }
       /* Not marked saved: the rest went, the breeding records are sent again next time. */
       if(_breedErr) throw _breedErr;
       _lsSnap=snap;
@@ -3203,6 +3215,9 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     sameSales(st, ls){ var srt=function(o){ return o && typeof o==='object' ? Array.isArray(o) ? o.map(srt) : Object.keys(o).sort().reduce(function(r,k){ if(o[k]!==undefined) r[k]=srt(o[k]); return r; },{}) : o; }, one=function(to,from){ return function(r){ return JSON.stringify(srt(to(from(to(r,'x')),'x'))); }; };
       var pk=function(o){ return (o.sold||[]).concat(o.soldOff||[]).map(one(lsSoldToDb,lsSoldFromDb)).sort().join('|')+'#'+(o.sheets||[]).concat(o.sheetsOff||[]).map(one(lsSheetToDb,lsSheetFromDb)).sort().join('|'); }; return pk(st)===pk(ls); },
     takeSales(st, ls){ if(!ls || !ls.salesRaw || AI.sync.isUnsent('livestock') || this.sameSales(st, ls)) return 0; ['sold','soldOff','sheets','sheetsOff'].forEach(function(k){ st[k]=ls[k]||[]; }); _srvNote('livestock_sold', ls.salesRaw[0]); _srvNote('livestock_sheets', ls.salesRaw[1]); return 1; },
+    /* release 4: a tag taken off, or put on, on another device. The server's list takes the place of this tab's, unless this tab has something not sent */
+    takeTags(st, ls){ if(!ls || !ls.tagsRaw || !ls.tags || AI.sync.isUnsent('livestock')) return 0; var k=function(o){ return (o.tags||[]).concat(o.tagsOff||[]).map(function(t){ return JSON.stringify(lsTagToDb(t,'x')); }).sort().join('|'); };
+      if(k(st)===k(ls)) return 0; st.tags=ls.tags; st.tagsOff=ls.tagsOff||[]; _srvNote('livestock_tags', ls.tagsRaw); return 1; },
     countOf(h){ return _lsCountOf(h); }, countedIn(h, was){ _lsCounted(h, was); },
     async addHealth(h){ const fid=farm.active(); if(!fid||!h) return; const row=healthToDb(h,fid); /* local_id has always been sent; using it on the way in too means a retry writes the dosing once (-411). */ const q=(row.local_id!=null&&row.local_id!=='')?client().from('livestock_health').upsert(row,{onConflict:'farm_id,local_id'}):client().from('livestock_health').insert(row); const e=(await q).error; if(e) throw e; return true; },
     async removeAnimal(localId){ const fid=farm.active(); if(!fid||localId==null) return; const e=(await client().from('animals').delete().eq('farm_id',fid).eq('local_id',String(localId))).error; if(e) throw e; _srvForgetRows('animals','local_id',[String(localId)]); _lsSnap=null; return true; },
