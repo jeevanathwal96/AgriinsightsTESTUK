@@ -4204,6 +4204,7 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(Array.isArray(prefs.medCerts)) p.medCerts = prefs.medCerts;
     if(prefs.buyers && typeof prefs.buyers==='object') p.lsBuyers = prefs.buyers;   /* Livestock release 3: what each abattoir wants (shape, fat, weight, age). Prefs, no SQL. */
       /* -481 (BQ-5): the owner's or family's medicines certificates. Prefs, no SQL. */
+    if(prefs.cash && typeof prefs.cash==='object' && Array.isArray(prefs.cash.steps)) p.cashPlan = prefs.cash;   /* -497: the plan saved from the forecast's options. Prefs, no SQL. */
     return p;
   }
   function _profPrefsNext(prev, st){
@@ -4241,6 +4242,8 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
     if(st && typeof st.farmPhone==='string' && (st.farmPhone.trim() || typeof next.phone==='string')){ next.phone = st.farmPhone.trim().slice(0, 30); has=true; }   /* -481 (BQ-6) */
     if(st && Array.isArray(st.medCerts) && (st.medCerts.length || Array.isArray(next.medCerts))){ next.medCerts = st.medCerts; has=true; }   /* -481 (BQ-5) */   /* medicine B2.2 */
     if(st && st.lsBuyers && typeof st.lsBuyers==='object' && (Object.keys(st.lsBuyers).length || (next.buyers && Object.keys(next.buyers).length))){ /* an empty list goes only where the server still holds one (Start again) */ next.buyers = st.lsBuyers; has=true; }
+    /* -497: an empty plan goes only where the server still holds one (every step taken off, or Start again) */
+    if(st && ((st.cashPlan && Array.isArray(st.cashPlan.steps) && st.cashPlan.steps.length) || (next.cash && st.cashPlan!==undefined))){ next.cash = (st.cashPlan && Array.isArray(st.cashPlan.steps)) ? st.cashPlan : { steps: [] }; has=true; }
     return has ? next : null;
   }
 
