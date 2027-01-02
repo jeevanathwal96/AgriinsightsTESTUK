@@ -3225,6 +3225,19 @@ let CAN_TB450       = false;      /* -450: uk_tb_tests.group_local_id / group_na
        append-only in saveAll (no prune), so the one the farmer deletes is removed here by key. */
     /* -491: a birth line taken out of a shared one is newer than its herd row, which would read as "not counted yet"; the herd is sent again */
     resendHerd(localId){ _srvForgetRows('herds','local_id',[String(localId)]); },
+    /* -500: the tagged animals a death or sale took off, for taking it back after a reload (the list lives on this screen only until then). The database
+       keeps every deleted record for 180 days: the ones of this group, noted at the moment this entry was saved, and never more than it took.
+       [] = none had a tag. null = could not ask, or cannot tell which. */
+    async removedWith(mv){ const fid=farm.active(); if(!fid||!mv||mv.id==null) return null;
+      try{ const got=await Promise.all([ selectAll(function(){ return client().from('livestock_moves').select('local_id,herd_local_id,cls,created_at').eq('farm_id',fid).eq('herd_local_id',String(mv.herd)).order('id'); }),
+          selectAll(function(){ return client().from('uk_deleted_rows').select('local_id,was,deleted_at').eq('farm_id',fid).eq('table_name','animals').order('id'); }) ]);
+        if(got[0].error||got[1].error) return null;
+        const M=got[0].data||[], me=String(mv.id); if(!M.some(function(m){ return String(m.local_id)===me; })) return null;
+        /* each removed animal goes with the last entry saved before it (or in the few seconds after, a death takes the animal off first); naming the
+           animals after a sale can take a few minutes */
+        const L=(got[1].data||[]).filter(function(x){ if(!x.was || String(x.was.herd_local_id)!==String(mv.herd) || (mv.cls && x.was.cls && x.was.cls!==mv.cls)) return false;
+          const t=Date.parse(x.deleted_at); let last=t-6e5, mine=false; M.forEach(function(m){ const c=Date.parse(m.created_at); if(c<=t+5000 && c>last){ last=c; mine=String(m.local_id)===me; } }); return mine; });
+        return L.length>(+mv.qty||0) ? null : L.map(function(x){ return animalFromDb(x.was); }); }catch(e){ return null; } },
     async removeMove(localId){ const fid=farm.active(); if(!fid||localId==null) return; const e=(await client().from('livestock_moves').delete().eq('farm_id',fid).eq('local_id',String(localId))).error; if(e) throw e; _srvForgetRows('livestock_moves','local_id',[String(localId)]); _lsSnap=null; return true; },
     async removeHerd(localId){ const fid=farm.active(); if(!fid||localId==null) return; const e=(await client().from('herds').delete().eq('farm_id',fid).eq('local_id',String(localId))).error; if(e) throw e; _srvForgetRows('herds','local_id',[String(localId)]); _srvForgetRows('herd_classes','herd_local_id',[String(localId)]); _lsSnap=null; return true; },
     async removeCamp(localId){ const fid=farm.active(); if(!fid||localId==null) return; const e=(await client().from('livestock_fields').delete().eq('farm_id',fid).eq('local_id',String(localId))).error; if(e) throw e; _srvForgetRows('livestock_fields','local_id',[String(localId)]); _lsSnap=null; return true; }
