@@ -409,11 +409,41 @@
      -438-sus5r (register option C, signed off 15 Nov 2026): the keeper's register never feeds the figures. Livestock is the one
      source; the register is a check (registerCompare) and a quick way to fill or correct Livestock. An `inp.register` is ignored. */
   var ARRIVE = { born: 1, bought: 1, moved_in: 1, purchased: 1, 'in': 1 };
-  var LEAVE = { sold: 1, died: 1, slaughter: 1, moved_out: 1, dead: 1, culled: 1, 'out': 1 };
+  /* -500 (fault 2): one rule for what leaves, the same as Livestock and the server: a move with a reason that is not an arrival or a
+     change of class takes animals away. The old list had no "stolen" or "missing", so those animals were never there at all. */
+  function leaves(why) { why = String(why || '').toLowerCase(); return !!why && !ARRIVE[why] && why !== 'promote'; }
+  /* -500 (fault 1): the class counts of one herd at the end of `day`, worked back from today's by the moves made since, newest first.
+     A count can only fall below nought when animals were put in another class without a record: they come off the class nearest in age. */
+  function countsBack(kind, cnt, classed, moves, day, now) {
+    var pk = KIND_PRIMARY[kind] || '_', yk = KIND_YOUNG[kind] || pk;
+    (moves || []).filter(function (m) { return m && isoOk(m.date) && m.date > day && m.date <= now; }).map(function (m, i) { return [m, i]; })
+      .sort(function (a, b) { return a[0].date < b[0].date ? 1 : a[0].date > b[0].date ? -1 : a[1] - b[1]; }).forEach(function (x) {
+        var m = x[0], q = Math.floor(head(m.qty)), why = String(m.reason || '').toLowerCase(); if (!q || !why) return;
+        if (why === 'promote') { if (classed && m.cls && m.toCls) { cnt[m.toCls] = (cnt[m.toCls] || 0) - q; cnt[m.cls] = (cnt[m.cls] || 0) + q; } return; }
+        var k = classed ? (m.cls || (why === 'born' ? yk : pk)) : pk;
+        cnt[k] = (cnt[k] || 0) + (ARRIVE[why] ? -q : q);
+      });
+    var ageOf = function (k) { var r = classRole(kind, k); return r ? r[1] : 0; };
+    Object.keys(cnt).forEach(function (k) { var d = -cnt[k]; if (!(d > 0)) return; cnt[k] = 0;
+      Object.keys(cnt).filter(function (z) { return cnt[z] > 0; }).sort(function (a, b) { return Math.abs(ageOf(a) - ageOf(k)) - Math.abs(ageOf(b) - ageOf(k)); }).forEach(function (z) { var t = Math.min(d, cnt[z]); cnt[z] -= t; d -= t; }); });
+    return cnt;
+  }
+  /* -500: the average head of a herd over a calendar year, from today's count and its moves (pigs, poultry and other stock kept as a herd).
+     The rest of a year still running keeps today's number. No moves: today's count, as before. */
+  function herdYearHead(qty, moves, year, now) {
+    var s = year + '-01-01', e = (year + 1) + '-01-01', n = head(qty), hi = e, sum = 0; if (!isoOk(now)) return n;
+    (moves || []).filter(function (m) { return m && isoOk(m.date) && m.date <= now && m.date >= s && String(m.reason || '').toLowerCase() !== 'promote' && m.reason; })
+      .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).forEach(function (m) {
+        if (m.date < hi) { sum += n * daysBetween(m.date, hi); hi = m.date; }
+        n = Math.max(0, n + (ARRIVE[String(m.reason).toLowerCase()] ? -1 : 1) * Math.floor(head(m.qty)));
+      });
+    sum += n * daysBetween(s, hi); return sum / yearDays(year);
+  }
   function stockRecords(inp) {
     inp = inp || {};
     var out = [], exc = [], est = { classAges: false, lambDates: false, lambCarry: false, lambsAtFoot: false, lambsAsk: false }, src = { cattle: null, sheep: null };
     var from = isoOk(inp.from) ? inp.from : null, today = isoOk(inp.today) ? inp.today : null, opts = inp.opts || {};
+    var now = isoOk(inp.now) && today && inp.now > today ? inp.now : today;   /* -500: the counts are today's; `today` is the last day wanted (31 December for a past year) */
     if (!from || !today) return { records: out, exceptions: exc, estimate: est, sources: src };
     (inp.herds || []).forEach(function (h) {
       if (!h || h.removed) return; var kind = herdKind(h.type), sp = KIND_SPECIES[kind];
@@ -421,16 +451,21 @@
       src[sp] = 'livestock';
       var cnt = {}, cls = (h.classes && h.classes.length) ? h.classes : [{ k: KIND_PRIMARY[kind], n: h.qty }];
       cls.forEach(function (c) { if (c && c.k) cnt[c.k] = (cnt[c.k] || 0) + Math.floor(head(c.n)); });
+      var classed = !!(h.classes && h.classes.length), mine = (inp.moves || []).filter(function (m) { return m && String(m.herd) === String(h.id); });
+      if (now > today) countsBack(kind, cnt, classed, mine, today, now);
       var push = function (k, rec) { rec.species = sp; rec.herd = h.id; rec.opts = opts; rec.cls = k; out.push(rec); };
       /* -439-sus6 (register-build bug, fixed as a class): moves are read BEFORE the animals. An animal whose own arrival
          (its birth, or a purchase or move in) is also a move in this period is one animal, not two: the move gives up one
          head to that animal (matched by tag, then by date: born on its birth date, bought on its arrival date), and the
          animal's record starts on the move date. Any herd, any arrival reason, any year inside the period. */
-      var hMoves = (inp.moves || []).filter(function (m) { return m && String(m.herd) === String(h.id) && isoOk(m.date) && m.date >= from && m.date <= today && !m.toCls; })
-        .map(function (m) { return { m: m, left: Math.floor(head(m.qty)), why: String(m.reason || '').toLowerCase() }; });
-      var claim = function (a) {
+      var asMove = function (m) { return { m: m, left: Math.floor(head(m.qty)), why: String(m.reason || '').toLowerCase() }; };
+      var inRange = mine.filter(function (m) { return isoOk(m.date) && m.date >= from && m.date <= today; });
+      var hMoves = inRange.filter(function (m) { return String(m.reason || '').toLowerCase() !== 'promote'; }).map(asMove);
+      /* -500: an animal that came after the day wanted was not here: matched to its later arrival the same way, and left out */
+      var hLater = now > today ? mine.filter(function (m) { return isoOk(m.date) && m.date > today && m.date <= now; }).map(asMove) : [];
+      var claim = function (a, list) {
         var tg = a.tag ? tagKey(a.tag) : null, arr = isoOk(a.on) ? a.on : (isoOk(a.arrived) ? a.arrived : null), hit = null;
-        hMoves.forEach(function (x) {
+        list.forEach(function (x) {
           if (hit || !ARRIVE[x.why] || x.left <= 0) return;
           if (tg && x.m.tag && tagKey(x.m.tag) === tg) { hit = x; return; }
           if (x.m.tag && tg) return;
@@ -441,15 +476,28 @@
       };
       (inp.animals || []).forEach(function (a) {
         if (!a || String(a.herd) !== String(h.id) || !isoOk(a.dob) || /sold|dead|died|gone|off|left/i.test(String(a.status || ''))) return;
+        if (now > today && (a.dob > today || claim(a, hLater))) return;
         var role = animalRole(kind, a, today), age = ageAt(a.dob, today), k = a.cls || (function () {
           var best = null, gap = Infinity;          // the class of the same role whose usual age is nearest this animal's
           for (var c in cnt) { var r = classRole(kind, c); if (r && r[0] === role && cnt[c] > 0 && Math.abs(r[1] - age) < gap) { gap = Math.abs(r[1] - age); best = c; } }
           if (age < 12) for (var c2 in cnt) { var r3 = classRole(kind, c2); if (r3 && r3[1] < 24 && cnt[c2] > 0 && Math.abs(r3[1] - age) < gap) { gap = Math.abs(r3[1] - age); best = c2; } }   /* -439-sus6: a young animal goes to the young class nearest its age */
           return best; })();
-        var mv = claim(a);
+        var mv = claim(a, hMoves);
         if (k && cnt[k] > 0) { cnt[k]--; var rec = { role: role, dob: a.dob, n: 1, src: 'animal' }; if (mv && mv.why !== 'born') rec.on = mv.m.date; push(k, rec); }
       });
-      hMoves.forEach(function (x) {
+      /* -500: animals that left a class in the period, by a sale, a loss or a move up a class, were in it until that day. They wait here,
+         so an arrival earlier in the period can be the same animals (bought in March, sold in September), and are not counted twice. */
+      var gone = [], wait = function (k, off, n, dob) { if (n > 0) gone.push({ k: k, off: off, n: n, dob: dob || null }); };
+      hMoves.forEach(function (x) { if (!ARRIVE[x.why] && x.left > 0 && leaves(x.why)) wait(x.m.cls || KIND_PRIMARY[kind], x.m.date, x.left); });
+      /* newest first, moves up a class and arrivals together: whatever is still here, or left later, can always be matched to an earlier arrival too */
+      var up = function (m) {
+          var q = Math.floor(head(m.qty)), r = classRole(kind, m.toCls), r0 = classRole(kind, m.cls); if (!(q > 0) || !r || !r0) return;
+          var t = Math.min(q, cnt[m.toCls] || 0); if (t > 0) { cnt[m.toCls] -= t; q -= t; push(m.toCls, { role: r[0], age: r[1], on: m.date, n: t, src: 'move' }); wait(m.cls, m.date, t); }
+          gone.slice().forEach(function (g) { if (!(q > 0) || g.k !== m.toCls || g.off <= m.date || !(g.n > 0)) return; var t2 = Math.min(q, g.n); g.n -= t2; q -= t2; push(m.toCls, { role: r[0], age: r[1], on: m.date, off: g.off, n: t2, src: 'move' }); wait(m.cls, m.date, t2); });
+          out.filter(function (r6) { return q > 0 && r6.herd === h.id && r6.src === 'animal' && r6.cls === m.toCls && (!r6.on || r6.on < m.date) && !r6.up && r6.dob < m.date; })
+            .sort(function (a, b) { return a.dob < b.dob ? 1 : a.dob > b.dob ? -1 : 0; }).slice(0, q).forEach(function (r6) { r6.up = 1; q--; if (r6.role === r0[0]) return; var old = { role: r0[0], dob: r6.dob, off: m.date, n: 1, src: 'animal', up: 1 }; if (r6.on) old.on = r6.on; r6.on = m.date; push(m.cls, old); });
+        };
+      var arrive = function (x) {
         var m = x.m, q = x.left, why = x.why; if (!(q > 0)) return;
         if (ARRIVE[why]) {
           var k = m.cls || (why === 'born' ? KIND_YOUNG[kind] : KIND_PRIMARY[kind]), r = classRole(kind, k) || classRole(kind);
@@ -464,13 +512,16 @@
           var short = q - take;
           if (short > 0) out.filter(function (r5) { return r5.herd === h.id && r5.src === 'animal' && r5.cls === k && !r5.on && !r5.taken && (why === 'born' ? Math.abs((Date.parse(r5.dob) - Date.parse(m.date)) / 864e5) <= 45 : r5.dob < m.date); })
             .sort(function (p5, q5) { return p5.dob < q5.dob ? 1 : p5.dob > q5.dob ? -1 : 0; }).slice(0, short).forEach(function (r5) { if (why === 'born') r5.taken = 1; else r5.on = m.date; short--; });
+          if (short > 0) gone.filter(function (g) { return g.n > 0 && g.off > m.date && (g.k === k || !classed); }).sort(function (a, b) { return (a.k === k ? 0 : 1) - (b.k === k ? 0 : 1) || (a.off < b.off ? -1 : a.off > b.off ? 1 : 0); }).forEach(function (g) {
+            if (!(short > 0)) return; var t3 = Math.min(short, g.n), r7 = classRole(kind, g.k) || r; g.n -= t3; short -= t3;
+            push(g.k, why === 'born' ? { role: r[0], dob: m.date, on: m.date, off: g.off, n: t3, src: 'move' } : { role: r7[0], age: r7[1], on: m.date, off: g.off, n: t3, src: 'move' }); });
           if (short > 0) exc.push({ what: 'arrivals not in the count', herd: h.id, species: sp, cls: k, n: short });
           if (take) push(k, why === 'born' ? { role: r[0], dob: m.date, on: m.date, n: take, src: 'move' } : { role: r[0], age: r[1], on: m.date, n: take, src: 'move' });
-        } else if (LEAVE[why]) {
-          var k2 = m.cls || KIND_PRIMARY[kind], r2 = classRole(kind, k2) || classRole(kind);
-          push(k2, { role: r2[0], age: r2[1], off: m.date, n: q, src: 'move' });
         }
-      });
+      };
+      (classed ? inRange.filter(function (m) { return String(m.reason || '').toLowerCase() === 'promote' && m.cls && m.toCls && m.cls !== m.toCls; }) : []).map(function (m) { return { up: m, m: m }; }).concat(hMoves)
+        .map(function (x) { return [x, mine.indexOf(x.m)]; }).sort(function (a, b) { return a[0].m.date < b[0].m.date ? 1 : a[0].m.date > b[0].m.date ? -1 : b[1] - a[1]; }).forEach(function (z) { if (z[0].up) up(z[0].up); else arrive(z[0]); });
+      gone.forEach(function (g) { if (!(g.n > 0)) return; var r8 = classRole(kind, g.k) || classRole(kind); push(g.k, { role: r8[0], age: r8[1], off: g.off, n: g.n, src: 'move' }); });
       Object.keys(cnt).forEach(function (k) {
         var n = cnt[k]; if (!(n > 0)) return; var r = classRole(kind, k); if (!r) return;
         if (r[0] === 'lamb') { est.lambDates = true; var sd = springDob(today, opts.lambingMonth); push(k, { role: 'lamb', dob: sd, n: n, src: 'class', estimate: true });
@@ -524,7 +575,7 @@
      The year's occupied days (repeats run on after the empty weeks) x effective head (deaths at half) / days in the year. */
   var GB_PIG = { sow: 'sow', sows: 'sow', gilts: 'maiden_gilt', maiden_gilt: 'maiden_gilt', boar: 'boar_150_plus', boars: 'boar_150_plus',
                  pig_7_13: 'pig_7_13', pig_13_31: 'pig_13_31', pig_31_66: 'pig_31_66', pig_66_plus: 'pig_66_plus', boar_66_150: 'boar_66_150', boar_150_plus: 'boar_150_plus' };
-  var GB_POULTRY = { layers: null, pullets: 'pullet', broilers: 'broiler', breeders: 'breeder_ge25', breeder_lt25: 'breeder_lt25', breeder_ge25: 'breeder_ge25',
+  var GB_POULTRY = { geese: 'duck', layers: null, pullets: 'pullet', broilers: 'broiler', breeders: 'breeder_ge25', breeder_lt25: 'breeder_lt25', breeder_ge25: 'breeder_ge25',
                      turkeys: 'turkey_m', turkey_m: 'turkey_m', turkey_f: 'turkey_f', ducks: 'duck', duck: 'duck' };
   function batchCycles(b, y) {
     if (!isoOk(b.placed)) return [];
@@ -562,14 +613,14 @@
       if (!key) { key = b.type === 'weaners' ? 'pig_13_31' : 'pig_66_plus'; answered = false; }
     } else if (b.species === 'poultry') {
       if (b.type === 'layers') key = b.where === 'range' || b.where === 'field' ? 'layer_free' : 'layer_caged';
-      else { key = GB_POULTRY[b.stage] || GB_POULTRY[b.type] || null; if (b.type === 'turkeys' && !GB_POULTRY[b.stage]) answered = false; }
+      else { key = GB_POULTRY[b.stage] || GB_POULTRY[b.type] || null; if ((b.type === 'turkeys' && !GB_POULTRY[b.stage]) || b.type === 'geese') answered = false; }
     }
     var R = key ? N.manure_n.per_head[key] : null; if (!R) return null;
     var nPl = head(b.n), dead = Math.min(head(b.deaths), nPl), nE = nPl - dead / 2;
     var avg = nE * days / yearDays(y), kg = avg * R.value;
     return { key: key, label: R.label, rate: R.value, per: 'place', unit: R.unit, effectiveHead: nE, averageHead: avg, cycles: cyc.length, daysInYear: days,
              kg: onOurs === false ? 0 : r2(kg), kgExact: onOurs === false ? 0 : kg, onOurHolding: onOurs, ask: occ.ask,
-             estimate: !answered, why: answered ? null : (b.species === 'pig' ? 'weight band not answered yet, so the higher figure' : 'sex not answered yet, so the higher figure'),
+             estimate: !answered, why: answered ? null : (b.type === 'geese' ? 'the law gives no figure for geese, so the duck figure' : b.species === 'pig' ? 'weight band not answered yet, so the higher figure' : 'sex not answered yet, so the higher figure'),
              cite: cite(R), law_set: lawSet(law) };
   }
 
@@ -634,13 +685,13 @@
       var r = batchN(k, b, y, law); if (!r) return;
       if (r.onOurHolding === null) asks.push({ what: 'occupier', batch: b.local_id || null });
       if (r.estimate) est.push(r.why);
-      if (b.fromHerd) est.push('pigs and poultry from today\u2019s head count for the whole year; add batches for accuracy');
+      if (b.fromHerd) est.push(b.moved ? 'pigs and poultry from your Livestock head count and movements; add batches for accuracy' : 'pigs and poultry from today\u2019s head count for the whole year; add batches for accuracy');
       if (r.kg > 0) extra.push({ key: r.key, label: r.label + (b.name ? ' (' + str(b.name, 60) + ')' : ''), head: r.averageHead != null ? r.averageHead : r.effectiveHead, rate: r.rate, kg: r.kgExact, per: r.per, estimate: !!(r.estimate || b.fromHerd), cite: r.cite, batch: b.local_id || null });
     });
     (inp.counts || []).forEach(function (c) {
       var r = countN(k, c, law, factors); if (r && r.ask) { asks.push({ what: r.ask, species: c.species }); est.push(r.why); } if (!r || !(r.kg > 0)) return;
       if (r.estimate) est.push(r.why);
-      if (c.fromHerd) est.push('other stock from today\u2019s head count in Livestock');
+      if (c.fromHerd) est.push(c.moved ? 'other stock from your Livestock head count and movements' : 'other stock from today\u2019s head count in Livestock');
       extra.push({ key: r.key, label: r.label, head: r.head, rate: r.rate, kg: r.kg, estimate: !!(r.estimate || c.fromHerd), cite: r.cite, count: true });
     });
     var adj = 0; (inp.manureMoves || []).forEach(function (m) {
@@ -763,7 +814,7 @@
         v += mon[m].classes[key] * w / 7 * hd / dim;
       });
       (inp.pigBatches || []).forEach(function (b) {
-        if (!b || b.species !== 'pig' || (b.where && b.where !== 'house')) return;
+        if (!b || b.species !== 'pig' || (b.where && b.where !== 'house') || b.system === 'fym') return;   /* -500: straw muck is not slurry (SI 2015/668 reg 2) */
         var px = pigExcretaId(k, b, b.feed || inp.pigFeed || null), w = facV(factors, px[0]); if (w === null) return; if (!px[1]) pigGuess = true;
         var days = 0;
         batchCycles(b, y).forEach(function (c) { var ms = iso(Date.UTC(y, m, 1)), me = iso(Date.UTC(y, m + 1, 1) - DAY); var lo = c[0] > ms ? c[0] : ms, hi = c[1] < me ? c[1] : me; if (hi >= lo) days += daysBetween(lo, hi) + 1; });
@@ -1055,7 +1106,6 @@
   var RC_LABEL = { calves: 'calves under 6 months', followers: 'followers 6 to 24 months', cows: 'cows and heifers over 2 years', bulls: 'males over 2 years', adults: 'ewes and rams', lambs: 'lambs' };
   var RC_WORD = { calves: ['calf', 'calves'], followers: ['follower', 'followers'], cows: ['cow', 'cows'], bulls: ['bull', 'bulls'], adults: ['ewe or ram', 'ewes and rams'] };
   var CLS_SEX = { cows: 'F', heifers: 'F', ewes: 'F', steers: 'M', bulls: 'M', rams: 'M', wethers: 'M' };
-  var RC_LEAVE = { sold: 1, died: 1, dead: 1, slaughter: 1, moved_out: 1, stolen: 1, missing: 1, culled: 1, out: 1 };
   var RC_ARRIVE = { born: 1, bought: 1, moved_in: 1, purchased: 1, 'in': 1 };
   function rcCattle(age, sex) { return age < 6 ? 'calves' : age < 24 ? 'followers' : sex === 'M' ? 'bulls' : 'cows'; }
   function rcOfClass(kind, k) {               /* a Livestock class count -> the register class (typical age), and whether it can sit either side of 2 years */
@@ -1101,7 +1151,7 @@
         var q = Math.floor(head(m.qty)), why = String(m.reason || '').toLowerCase(); if (!q) return;
         if (why === 'promote' && m.cls && m.toCls) { cnt[m.toCls] = (cnt[m.toCls] || 0) - q; cnt[m.cls] = (cnt[m.cls] || 0) + q; return; }
         var kk = m.cls || (why === 'born' ? KIND_YOUNG[kind] : KIND_PRIMARY[kind]);
-        if (RC_ARRIVE[why]) cnt[kk] = (cnt[kk] || 0) - q; else if (RC_LEAVE[why]) cnt[kk] = (cnt[kk] || 0) + q;
+        if (RC_ARRIVE[why]) cnt[kk] = (cnt[kk] || 0) - q; else if (leaves(why)) cnt[kk] = (cnt[kk] || 0) + q;
       });
       /* -441b (real-DB retest 16 Nov): a herd kept as one head count holds its recent arrivals inside that count. A birth of 3
          calves on a 48-cow herd read as "51 cows" and "3 calves not in Livestock yet", and offered "Update Livestock to 48" (which
@@ -1188,7 +1238,7 @@
     /* a group that left on one day on the register (move file), with nothing in Livestock and no Stock away: away wintering? */
     if (inp.kind !== 'snapshot') {
       var offs = {}; (inp.rows || []).forEach(function (r) { if (r && isoOk(r.off) && r.off <= day && daysBetween(r.off, day) <= 120) offs[r.off] = (offs[r.off] || 0) + 1; });
-      var lsLeft = function (dt) { return (inp.moves || []).some(function (m) { return m && hIds[String(m.herd)] && RC_LEAVE[String(m.reason || '').toLowerCase()] && isoOk(m.date) && Math.abs(daysBetween(m.date, dt)) <= 7; }); };
+      var lsLeft = function (dt) { return (inp.moves || []).some(function (m) { return m && hIds[String(m.herd)] && leaves(m.reason) && isoOk(m.date) && Math.abs(daysBetween(m.date, dt)) <= 7; }); };
       var spanNear = function (dt) { return (inp.spans || []).some(function (s) { return s && s.kind === 'away' && s.species === sp && isoOk(s.from) && Math.abs(daysBetween(s.from, dt)) <= 7; }); };
       var big = Object.keys(offs).filter(function (dt) { return offs[dt] >= (sp === 'cattle' ? 5 : 10) && !lsLeft(dt) && !spanNear(dt); }).sort(function (a, b) { return offs[b] - offs[a]; })[0];
       if (big && KEYS.some(function (c) { return d[c] > 0; })) out.awayHint = { n: offs[big], date: big };
@@ -1336,7 +1386,8 @@
     if (st.sizes && st.sizes.dairy) add({ local_id: 'setup-size-dairy', rule_id: 'setup-size', kind: 'setup', area: 'livestock', title: 'What do your dairy cows give a year?', why: 'The milk yield band changes the legal manure figure. Until you answer we use the higher one.', due: null, cta: 'sizes' });
     if (st.housing) add({ local_id: 'setup-housing', rule_id: 'setup-housing', kind: 'setup', area: 'livestock', title: 'When are your cattle housed?', why: 'Until you answer we use an estimate from the UK inventory and survey data for your nation, centred on 15 January (tagged Estimate).', due: null, cta: 'housing' });
     if (st.lambing) add({ local_id: 'setup-lambing', rule_id: 'setup-lambing', kind: 'setup', area: 'livestock', title: 'When does lambing usually start?', why: 'Ewes are housed about 42 days before lambing (UK inventory), and lambs are dated from it. Until you answer there is no ewe housing estimate and lambs count from 1 April.', due: null, cta: 'housing' });
-    if (st.system) add({ local_id: 'setup-system', rule_id: 'setup-system', kind: 'setup', area: 'livestock', title: 'How is the housed cattle manure kept?', why: 'Slurry gives about ten times the methane of a dung heap. Until you answer we count it as farmyard manure in a heap and say so.', due: null, cta: 'housing' });
+    if (st.system) add({ local_id: 'setup-system', rule_id: 'setup-system', kind: 'setup', area: 'livestock', title: 'How is the housed cattle manure kept?', why: 'Slurry gives about ten times the methane of a dung heap. Until you answer we count it as slurry, the higher figure.', due: null, cta: 'housing' });
+    if (st.pigSystem) add({ local_id: 'setup-pig-system', rule_id: 'setup-pig-system', kind: 'setup', area: 'livestock', title: 'How is the pigs’ muck kept?', why: 'Slurry needs a store big enough for the winter; straw muck does not. Until you answer we count it as slurry.', due: null, cta: 'batches' });
     if (st.beefKind) add({ local_id: 'setup-beefkind', rule_id: 'setup-beefkind', kind: 'setup', area: 'livestock', title: 'Suckler cows or finishing cattle?', why: (st.beefKind.join(', ')) + ': suckler cows and finishing cattle have different legal figures. Until you say, we count suckler cows (the higher figure).', due: null, cta: 'setup2' });
     /* -441 (UX-17): in an NVZ (or anywhere in Wales and Northern Ireland) keeping slurry with no store is a matter of the storage
        rule itself, so the job is a legal one with the law table's citation; outside an NVZ, or while the NVZ answer is "not sure",
@@ -1675,6 +1726,7 @@
       else if (org[0]) { nPer = facV(factors, org[0]); if (nPer !== null) out.estimate.push('standard N content for ' + inp.organic_kind.replace(/_/g, ' ') + ' (RB209); an analysis beats it'); }
       if (nPer === null) { out.refused = 'N content needed (from an analysis)'; return out; }
       if ((unitBase === 'm3' && org[3] === 't') || (unitBase === 't' && org[3] === 'm3')) out.estimate.push('1 m³ counted as 1 tonne');
+      if (tonnes * nPer > MAX_ORGN_HA) { out.refused = 'the amount can\u2019t be right: ' + Math.round(tonnes * nPer) + ' kg N a hectare'; out.big = Math.round(tonnes * nPer); return out; }
       out.kgNHa = tonnes * nPer; out.kgN = out.kgNHa * ha;
       var AVr = nat(law, inp.nation), AV = AVr && AVr.crop_available_n ? AVr.crop_available_n : null, typed = num(inp.avail_pct);
       var av = typed !== null && typed >= 0 && typed <= 100 ? typed / 100 : (org[2] && AV ? num(AV.value[org[2]]) : null);
@@ -1686,6 +1738,7 @@
       var kg = typeof unitBase === 'number' ? perHa * unitBase : null;
       if (unitBase === 'L') { var d = num(inp.kg_per_l); if (!(d > 0)) { out.refused = 'a liquid needs its weight a litre, or type kg'; return out; } kg = perHa * d; out.estimate.push('weight from litres at ' + d + ' kg a litre'); }
       if (unitBase === 'm3') { out.refused = 'type kg or litres for a manufactured fertiliser'; return out; }
+      if (kg * pct / 100 > MAX_KGN_HA) { out.refused = 'the amount can\u2019t be right: ' + Math.round(kg * pct / 100) + ' kg N a hectare'; out.big = Math.round(kg * pct / 100); return out; }
       out.kgNHa = kg * pct / 100; out.kgN = out.kgNHa * ha; out.availKgNHa = out.kgNHa;
       var p = num(inp.p2o5_pct), kk = num(inp.k2o_pct);
       out.kgP2O5Ha = p !== null && p >= 0 ? kg * p / 100 : null; out.kgK2OHa = kk !== null && kk >= 0 ? kg * kk / 100 : null;
@@ -1764,12 +1817,14 @@
   /* R16: soil tests by nation. fields:[{ id, name, cultivated }], tests:[{ land, sampled_on }] -> per field the latest test and when the next is due. */
   function soilDue(nation, fields, tests, today, law) {
     var N = nat(law, nation); if (!N || !N.soil || !isoOk(today)) return null;
-    var R = N.soil, V = R.value, out = { law: !!V.law, every: V.every_years, label: R.label, status: R.status, cite: cite(R), fields: [], due: 0, missing: 0 };
+    var R = N.soil, V = R.value, out = { law: !!V.law, every: V.every_years, label: R.label, status: R.status, cite: cite(R), fields: [], idle: [], due: 0, missing: 0 };
     (fields || []).forEach(function (f) {
       if (!f || f.cultivated === false) return;
       var last = (tests || []).filter(function (t) { return t && String(t.land) === String(f.id) && isoOk(t.sampled_on) && t.sampled_on <= today; }).map(function (t) { return t.sampled_on; }).sort().slice(-1)[0] || null;
       var dueOn = last ? (+last.slice(0, 4) + V.every_years) + last.slice(4) : null;
       if (dueOn && dueOn.slice(5) === '02-29') { var dy = +dueOn.slice(0, 4); if (!(dy % 4 === 0 && (dy % 100 !== 0 || dy % 400 === 0))) dueOn = dy + '-02-28'; }   /* -473 (S6, audit P3-1): a 29 Feb test falls due on 28 Feb in a year without one */
+      /* -500 (fault 6): SI 2018/151 reg 5 asks for the test before manure or fertiliser goes on, so a field with nothing spread on it needs none yet */
+      var need = !last || dueOn <= today; if (V.law && f.spread === false && need) { out.idle.push({ id: f.id, name: f.name || '', last: last }); return; }
       var st = !last ? 'missing' : dueOn <= today ? 'due' : daysBetween(today, dueOn) <= 90 ? 'soon' : 'ok';
       if (st === 'missing') out.missing++; if (st === 'due') out.due++;
       out.fields.push({ id: f.id, name: f.name || '', last: last, dueOn: dueOn, state: st });
@@ -1946,6 +2001,9 @@
     var dy = yearDays(y), hd = 0; for (var m = 0; m < 12; m++) hd += housedDays(h, y, m); return 1 - hd / dy;
   }
   /* -439-sus6: the UK inventory fertiliser EF1 (NID 2026 eq.1-3): EF = (Cum(rate) - Cum(0)) / rate, Cum = (e^(fit) - 1.63) x bias */
+  /* -500 (fault 3): no crop is given this much nitrogen; a record over it has a slipped unit or a spare nought. Our own sense check, not a
+     legal limit (the highest legal crop limit is a few hundred kg). Such a record is asked about, never worked out. */
+  var MAX_KGN_HA = 1000, MAX_ORGN_HA = 2500;   /* manure: ten times the 250 kg field limit */
   function ukEf1(form, rate, rainM, factors) {
     var urea = /^urea/.test(form || ''), f = fac(factors, urea ? 'ukinv.ef1.eq_urea' : 'ukinv.ef1.eq_other'), r = num(rate);
     if (!f || !(r > 0)) return null; var c = f.value, R = num(rainM);
@@ -1959,7 +2017,7 @@
             (stock.records: ready-made stockRecords records, used instead of the herds when given: the golden fixture and replays)
             fertiliser:[{ kgN, kgNHa, form:'an'|'can'|'urea'|'urea_protected'|'uan'|'as'|'nitrate'|null, label }] (manufactured N spread this year),
             assume:{ anMfg: the farmer ticked "use ammonium nitrate's figure" for products with no checked one },
-            fuel:[{ litres, fuel:'gas_oil'|'diesel'|'petrol'|'kerosene'|'lpg', assumed, from }], electricity:{ kwh, bills, billsNoKwh },
+            fuel:[{ litres, fuel:'gas_oil'|'diesel'|'hvo'|'biodiesel'|'petrol'|'kerosene'|'lpg', assumed, from }], electricity:{ kwh, bills, billsNoKwh },
             solar:{ generatedKwh, exportedKwh }, lime:[{ tonnes, kind:'limestone'|'dolomite' }], feed:[{ tonnes, kind, label }] }
      out: { total (t CO2e), src:{ name: t }, rows:[{ src, what, qty, unit, factor, t, status }], estimates:[...], missing:[...], notCounted:[...],
             method, used:{ factor id: {value, status, source} }, energy, livestock }
@@ -1968,8 +2026,9 @@
      slurry, 0.33% FYM, 1.01% poultry), IPCC 2019 disaggregated wet climate the alternative; storage N losses, EF3 and methane
      by species and system (IPCC 2019 Tables 10.14, 10.21, 10.22); dairy VS 8.4 with the dairy weight; urea manufacture 1.909
      (no double count); UAN volatilisation 0.05. Every unanswered farm fact is asked, or used as a labelled estimate. */
-  var FUEL_F = { gas_oil: 'fuel.gas_oil.kgco2e_per_l', diesel: 'fuel.diesel_avg_biofuel.kgco2e_per_l', petrol: 'fuel.petrol_avg_biofuel.kgco2e_per_l', kerosene: 'fuel.kerosene.kgco2e_per_l', lpg: 'fuel.lpg.kgco2e_per_l' };
-  var FUEL_LABEL = { gas_oil: 'Red diesel (gas oil)', diesel: 'Road diesel', petrol: 'Petrol', kerosene: 'Heating oil (kerosene)', lpg: 'LPG' };
+  var FUEL_F = { gas_oil: 'fuel.gas_oil.kgco2e_per_l', diesel: 'fuel.diesel_avg_biofuel.kgco2e_per_l', petrol: 'fuel.petrol_avg_biofuel.kgco2e_per_l', kerosene: 'fuel.kerosene.kgco2e_per_l', lpg: 'fuel.lpg.kgco2e_per_l', hvo: 'fuel.hvo.kgco2e_per_l', biodiesel: 'fuel.biodiesel_me.kgco2e_per_l' };
+  var FUEL_LABEL = { gas_oil: 'Red diesel (gas oil)', diesel: 'Road diesel', petrol: 'Petrol', kerosene: 'Heating oil (kerosene)', lpg: 'LPG', hvo: 'HVO (renewable diesel)', biodiesel: 'Biodiesel' };
+  function isDiesel(f) { return f === 'gas_oil' || f === 'diesel' || f === 'hvo' || f === 'biodiesel'; }   /* what goes in a diesel tank: one list, read by the page too */
   var FERT_MFG = { an: 'fert.mfg.an.kgco2e_per_kg_n', can: 'fert.mfg.can.kgco2e_per_kg_n', urea: 'fert.mfg.urea.kgco2e_per_kg_n', urea_protected: 'fert.mfg.urea.kgco2e_per_kg_n', uan: 'fert.mfg.uan.kgco2e_per_kg_n' };
   var FERT_GAS = { an: 'ipcc.fracgasf.an_based', can: 'ipcc.fracgasf.an_based', urea: 'ipcc.fracgasf.urea', urea_protected: 'ipcc.fracgasf.urea', uan: 'ipcc.fracgasf.an_based', as: 'ipcc.fracgasf.ammonium_based', nitrate: 'ipcc.fracgasf.nitrate_based' };
   var ENT_F = { cow: 'ukinv.enteric.beef_cow', bull: 'ukinv.enteric.bull_breeding', dairy: 'ukghgi.ief.enteric.dairy', young: 'ukinv.enteric.beef_young', dyoung: 'ukinv.enteric.dairy_young', calf: 'ukinv.enteric.calf', ewe: 'ukinv.enteric.ewe', ram: 'ukinv.enteric.ram' };
@@ -2029,7 +2088,8 @@
     /* livestock: our own stock, wherever it is (no spans), legal N by class for the N2O, groups for the methane */
     var st = inp.stock || {}, from = y + '-01-01', tday = isoOk(inp.today) ? (inp.today > y + '-12-31' ? y + '-12-31' : inp.today) : y + '-12-31', so = st.opts || {};
     var recs = Array.isArray(st.records) ? st.records.filter(function (r) { return r && (r.species === 'cattle' || r.species === 'sheep') && head(r.n) > 0; })
-                                         : stockRecords({ herds: st.herds, animals: st.animals, moves: st.moves, spans: [], from: from, today: tday, opts: so }).records;
+                                         : stockRecords({ herds: st.herds, animals: st.animals, moves: st.moves, spans: [], from: from, today: tday, now: inp.today, opts: so }).records;
+    if (!Array.isArray(st.records) && isoOk(inp.today) && inp.today > y + '-12-31' && recs.length) tag('livestock in ' + y + ' worked back from today’s head count and the movements recorded since');
     var LV = { groups: {}, lambMonths: 0, cattleN: 0, sheepN: 0, byHousing: {} };
     var cat = recs.filter(function (r) { return r.species === 'cattle'; }), shp = recs.filter(function (r) { return r.species === 'sheep'; });
     var cls = function (list) { var t = 0, av = averageClasses(monthlyClasses(k, list, from, 12, law)), hk = {};
@@ -2131,9 +2191,9 @@
       var rs = num(b.rangeShare), gr = b.where === 'field' ? 1 : 0;
       if (b.where === 'range' && !pig) { if (rs !== null && rs >= 0 && rs <= 100) gr = rs > 1 ? rs / 100 : rs; else { tag('free-range hens: share of droppings on the range not answered, so all counted in the house'); ask('range:' + (b.local_id || b.id || '')); } }
       var ent = pig ? hd * F('ipcc.enteric.swine') * CH : 0;
-      var mcId = pig ? (/sow|boar|gilt/.test(b.type || '') ? 'ipcc2006.manure_ch4.breeding_pig' : 'ipcc2006.manure_ch4.growing_pig') : ({ broilers: 'ipcc2006.manure_ch4.poultry.broilers', turkeys: 'ipcc2006.manure_ch4.poultry.turkeys', ducks: 'ipcc2006.manure_ch4.poultry.ducks' }[b.type] || 'ipcc2006.manure_ch4.poultry.layers_dry');
-      var cr = /^(crust|none|cover)$/.test(b.crust || '') ? b.crust : null; if (pig && !cr) tag('pig slurry crust not answered, so counted as crusted, the answer that gives the highest figure (more nitrous oxide; the methane is the same)');
-      var sys = pig ? { fg: cr === 'cover' ? 'ipcc.fracgas_ms.slurry_cover' : cr === 'none' ? 'ipcc.fracgas_ms.slurry_no_crust' : 'ipcc.fracgas_ms.slurry_crust', fl: 'ipcc.fracleach_ms.liquid', ef3: cr === 'none' ? 'ipcc.ef3.slurry_no_crust' : 'ipcc.ef3.slurry_crust', sp: 'slurry' }
+      var mcId = pig ? (/sow|boar|gilt/.test(b.type || '') ? 'ipcc2006.manure_ch4.breeding_pig' : 'ipcc2006.manure_ch4.growing_pig') : ({ broilers: 'ipcc2006.manure_ch4.poultry.broilers', turkeys: 'ipcc2006.manure_ch4.poultry.turkeys', ducks: 'ipcc2006.manure_ch4.poultry.ducks', geese: 'ipcc2006.manure_ch4.poultry.ducks' }[b.type] || 'ipcc2006.manure_ch4.poultry.layers_dry');
+      var cr = /^(crust|none|cover)$/.test(b.crust || '') ? b.crust : null; var straw = pig && b.system === 'fym'; if (straw) tag('pig manure methane is one official figure a head for every way of keeping it, so straw is not shown lower'); if (pig && !straw && !cr) tag('pig slurry crust not answered, so counted as crusted, the answer that gives the highest figure (more nitrous oxide; the methane is the same)');
+      var sys = straw ? { fg: 'ipcc.fracgas_ms.swine_solid', fl: 'ipcc.fracleach_ms.solid_any', ef3: 'ipcc.ef3.solid_storage', sp: 'fym' } : pig ? { fg: cr === 'cover' ? 'ipcc.fracgas_ms.slurry_cover' : cr === 'none' ? 'ipcc.fracgas_ms.slurry_no_crust' : 'ipcc.fracgas_ms.slurry_crust', fl: 'ipcc.fracleach_ms.liquid', ef3: cr === 'none' ? 'ipcc.ef3.slurry_no_crust' : 'ipcc.ef3.slurry_crust', sp: 'slurry' }
                     : { fg: 'ipcc.fracgas_ms.poultry_litter', fl: 'ipcc.fracleach_ms.liquid', ef3: 'ipcc.ef3.poultry', sp: 'poultry' };
       var lab = (pig ? 'Pigs' : 'Poultry') + (b.name ? ' (' + str(b.name, 60) + ')' : '') + ', ' + N2(hd) + ' on average';
       if (ent) add('Livestock digestion', lab, hd, 'head', F('ipcc.enteric.swine') + ' kg CH₄ a head a year', ent, ['ipcc.enteric.swine', 'gwp.ar5.ch4']);
@@ -2158,7 +2218,7 @@
     /* fuel */
     var fuelL = {};
     (inp.fuel || []).forEach(function (x) { var l = num(x && x.litres); if (l === null || l <= 0) return; var fu = FUEL_F[x.fuel] ? x.fuel : 'gas_oil'; if (!FUEL_F[x.fuel] || x.assumed) tag('diesel with no type on the bill taken as red diesel (gas oil)'); fuelL[fu] = (fuelL[fu] || 0) + l; });
-    Object.keys(fuelL).forEach(function (fu) { var f = F(FUEL_F[fu]); add(fu === 'gas_oil' || fu === 'diesel' ? 'Diesel' : 'Other fuel', FUEL_LABEL[fu], fuelL[fu], 'litres', f + ' kg CO₂e a litre', fuelL[fu] * f / 1000, [FUEL_F[fu]]); });
+    Object.keys(fuelL).forEach(function (fu) { var f = F(FUEL_F[fu]); add(isDiesel(fu) ? 'Diesel' : 'Other fuel', FUEL_LABEL[fu], fuelL[fu], 'litres', f + ' kg CO₂e a litre', fuelL[fu] * f / 1000, [FUEL_F[fu]]); });
     if (!Object.keys(fuelL).length) miss.push('fuel: no litres on fuel bills or in the fuel log this year');
 
     /* electricity bought from the grid (the bills' kWh); solar used on the farm is not bought, so it adds nothing */
@@ -2389,7 +2449,7 @@
     manureN: manureN, niBatchN: niBatchN, countsOnHolding: countsOnHolding,
     storageRule: storageRule, storeForecast: storeForecast, sheepReturn: sheepReturn,
     /* Phase 1 and 1b */
-    herdKind: herdKind, herdPrimary: function (type) { return KIND_PRIMARY[herdKind(type)] || null; }, stockRecords: stockRecords, headOn: headOn, batchN: batchN, countN: countN, manureMoveN: manureMoveN,
+    herdKind: herdKind, herdPrimary: function (type) { return KIND_PRIMARY[herdKind(type)] || null; }, stockRecords: stockRecords, herdYearHead: herdYearHead, isDiesel: isDiesel, MAX_KGN_HA: MAX_KGN_HA, MAX_ORGN_HA: MAX_ORGN_HA, headOn: headOn, batchN: batchN, countN: countN, manureMoveN: manureMoveN,
     yearManure: yearManure, slurryInflow: slurryInflow, housedDays: housedDays, closedSpread: closedSpread, storePlan: storePlan,
     sheepReturnPrefill: sheepReturnPrefill, parseRegisterCsv: parseRegisterCsv, registerCompare: registerCompare, registerOpen: registerOpen, carryAnswers: carryAnswers, tagKey: tagKey, parseDate: parseDate, legalJobs: legalJobs, inputsHash: inputsHash,
     /* Phase 2 */

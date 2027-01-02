@@ -203,7 +203,7 @@
     if (p.gaps) x += '<h2>Missing from these records</h2><p>The figures below don’t include these, so totals may be too low.</p><ul style="margin:4px 0 0;padding-left:20px">' + p.gaps.map(function (g) { return '<li><b>' + e(g.area) + '.</b> ' + e(g.words) + '</li>'; }).join('') + '</ul>';
     p.records.forEach(function (r) {
       x += '<h2>' + e(r.label) + '</h2><p><b>' + e(r.big || 'Not in the records yet') + '</b>' + (r.status ? ': ' + e(r.status) : '') + '. ' + e(r.line) + '</p>';
-      if (r.table) x += '<table><tr>' + r.table.head.map(function (hh) { return '<th>' + e(hh) + '</th>'; }).join('') + '</tr>' + r.table.rows.map(function (rw) { return '<tr' + (rw[0] === 'Total' ? ' class="total"' : '') + '>' + rw.map(function (v) { return '<td' + (typeof v === 'number' ? ' class="amt"' : '') + '>' + e(typeof v === 'number' ? N(v, 1) : v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
+      if (r.table) x += '<table><tr>' + r.table.head.map(function (hh) { return '<th>' + e(hh) + '</th>'; }).join('') + '</tr>' + r.table.rows.map(function (rw) { return '<tr' + (rw[0] === 'Total' ? ' class="total"' : '') + '>' + rw.map(function (v) { return '<td' + (typeof v === 'number' ? ' class="amt"' : '') + '>' + e(typeof v === 'number' ? N(v, Math.abs(v) < 10 ? 2 : 1) : v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
       r.notes.forEach(function (n) { x += '<p class="meta">' + e(n) + '</p>'; });
     });
     x += '<p class="meta">Each figure says where it comes from: your records, or an estimate (marked, with the reason). These are the farm’s own records; check with your adviser if unsure.</p>';   /* -440 (UX-15): no internal ids or notes */
@@ -396,7 +396,7 @@
     var c = W.susCompute(), r = c && askerById(c, id); if (!r || !r.tool) return;
     var x = EN().exportInputs(r.tool, exportRec(c), LIB()); if (!x) return;
     var h = '<h1>Inputs for ' + e(x.label) + ', ' + e(packYear(c)) + '</h1><div class="meta">' + e(x.note) + ' ' + (x.orderStatus === 'verified' ? 'Input order: ' + e(x.orderSource) + '.' : 'Our grouping of your inputs: layout to confirm with the tool.') + ' For you to type into ' + e(x.label) + ' or upload yourself: nothing is sent, and nothing is logged. To share it with ' + e(r.name) + ' from here, use Make the pack.</div>' +
-      '<table><tr>' + EN().EXPORT_COLS.map(function (t) { return '<th>' + e(t) + '</th>'; }).join('') + '</tr>' + EN().exportCsvRows(x).map(function (rw) { return '<tr>' + rw.map(function (v) { return '<td>' + e(typeof v === 'number' ? N(v, 1) : v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>' +
+      '<table><tr>' + EN().EXPORT_COLS.map(function (t) { return '<th>' + e(t) + '</th>'; }).join('') + '</tr>' + EN().exportCsvRows(x).map(function (rw) { return '<tr>' + rw.map(function (v) { return '<td>' + e(typeof v === 'number' ? N(v, Math.abs(v) < 10 ? 2 : 1) : v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>' +
       '<p class="meta">' + x.counts.records + ' from your records, ' + x.counts.part + ' partly, ' + x.counts.estimate + ' estimated, ' + x.counts.missing + ' not in your records yet: ' + e(x.label) + ' may ask you for those.</p>';
     var csv = typeof W.toCSV === 'function' ? W.toCSV(EN().EXPORT_COLS, EN().exportCsvRows(x)) : null;
     if (typeof W.lsShowReport === 'function') W.lsShowReport('Inputs for ' + x.label, '#1B4332', h, csv, (x.label + '-inputs-' + packYear(c)).toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.csv');

@@ -75,12 +75,19 @@
     return rules().then(function (S) { return (isPdf(file) ? readPdf(file, S) : loadImg(file).then(function (c) { return { canvas: c, photo: true }; })).then(function (r) { if (!r.canvas) return r; r.box = isPdf(file) ? null : paper(r.canvas); return again(r, r.box); }); });
   }
   function again(r, box) { r.box = box; return ocr(crop(r.canvas, box)).then(function (o) { r.lines = W.SusRead.orderedLines([{ lines: o }]); r.slow = false; return r; }, function (er) { r.lines = []; r.slow = er && er.message === 'slow'; r.fail = !r.slow; return r; }); }
-  var FUEL = { red: 'gas_oil', road: 'diesel', petrol: 'petrol', kerosene: 'kerosene', lpg: 'lpg' }, FN = { red: 'red diesel', road: 'road diesel', diesel: 'diesel', petrol: 'petrol', kerosene: 'heating oil', lpg: 'LPG' };
+  var FUEL = { red: 'gas_oil', road: 'diesel', petrol: 'petrol', kerosene: 'kerosene', lpg: 'lpg', hvo: 'hvo', biodiesel: 'biodiesel' }, FN = { hvo: 'HVO', biodiesel: 'biodiesel', red: 'red diesel', road: 'road diesel', diesel: 'diesel', petrol: 'petrol', kerosene: 'heating oil', lpg: 'LPG' };
+  /* -500 (fault 5): the shared reader knows five fuels. A bill for HVO or biodiesel and nothing else in a diesel tank is read as road fuel, then given its own name */
+  function fuelOn(lines) {
+    var all = lines.map(function (l) { return typeof l === 'string' ? l : l.text || ''; }).join('\n'), bio = /\bhvo ?(?:100)?\b|renewable diesel/i.test(all) ? 'hvo' : /\bbio.?diesel\b/i.test(all) ? 'biodiesel' : null;
+    if (!bio || /\b(derv|gas\s?oil|red diesel|road diesel|white diesel)\b/i.test(all)) { var y = W.SusRead.fuelOn(lines); if (y && bio) y.others = (y.others || []).concat([{ kind: bio, litres: null }]); return y; }   /* both on one bill: said */
+    var x = W.SusRead.fuelOn(lines.map(function (l) { var f = function (s) { return s.replace(/\bhvo ?(?:100)?\b|renewable diesel|\bbio.?diesel\b/gi, 'derv'); }; return typeof l === 'string' ? f(l) : Object.assign({}, l, { text: f(l.text || '') }); }));
+    if (x && x.kind === 'road') x.kind = bio; return x;
+  }
   /* what goes in the box, and what is said under it. v is null when we are not sure enough */
   function answer(r, want) {
     var S = W.SusRead, unit = want === 'elec' ? 'kWh' : 'litres', none = { v: null, say: (r.slow ? 'This photo was taking too long, so we stopped. ' : r.fail ? 'The photo reader couldn’t start. It needs the internet the first time. ' : 'We couldn’t find the ' + unit + '. ') + 'Type ' + (want === 'elec' ? 'the kWh' : 'them') + ' from the bill.' + (r.photo && !r.fail ? ' Or drag a box round the figures on the photo to try again.' : '') };
     if (!r.lines || !r.lines.length) return none;
-    var x = want === 'elec' ? S.powerOn(r.lines) : S.fuelOn(r.lines), v = x ? (want === 'elec' ? x.kwh : x.litres) : null; if (!(v > 0)) return none;
+    var x = want === 'elec' ? S.powerOn(r.lines) : fuelOn(r.lines), v = x ? (want === 'elec' ? x.kwh : x.litres) : null; if (!(v > 0)) return none;
     var sure = x.sure === 'high' && !(want === 'elec' && x.short), more = '';
     if (want === 'elec' && x.estimated) more = ' The supplier estimated this reading.';
     if (want !== 'elec' && x.others && x.others.length) more = ' The bill also has ' + x.others.map(function (o) { return (o.litres ? N(o.litres, 2) + ' litres of ' : '') + (FN[o.kind] || 'another fuel'); }).join(' and ') + ', which isn’t in this figure.';
@@ -203,8 +210,9 @@
       /* the same date checks as Crops, one field at a time because each has its own amount */
       var nut = {}, asks = [], reasons = null; for (i = 0; i < ids.length; i++) { var vals = { 'ci-n-type': 'min', 'ci-n-app': 'spread', 'ci-n-pct': x.n, 'ci-n-qty': F.to[ids[i]], 'ci-n-unit': 'kg', 'ci-n-area': '', 'ci-n-p': x.p, 'ci-n-k': x.k, 'ci-n-form': form || '', 'ci-n-why': F.why }, r = W.susCiRead([landId(ids[i])], F.on, x.product, null, vals) || {};
         if (r.err) { toast(r.err, 'error'); return; } if (r.ask) { reasons = (reasons || []).concat((r.reasons || []).filter(function (o) { return !(reasons || []).some(function (z) { return z.id === o.id; }); })); if (!asks.length) asks.push(r.ask); continue; }
-        nut[ids[i]] = r.nut; if (r.warn) (nut.w = nut.w || []).push(r.warn.split('\n\nYour reason')[0]); if (r.urea) nut.u = r.urea; if (r.late) nut.l = r.late; }
+        nut[ids[i]] = r.nut; if (r.warn) (nut.w = nut.w || []).push(r.warn.split('\n\nYour reason')[0]); if (r.urea) nut.u = r.urea; if (r.late) nut.l = r.late; if (r.amt) (nut.a = nut.a || []).push(r.amt); }
       if (asks.length) { F.reasons = reasons && reasons.length ? reasons : F.reasons; fbDraw(); toast(F.why ? asks[0] : 'This date is in the closed period. Choose why it was spread', 'info'); var w = $('sb-fb-why'); if (w) w.focus(); return; }
+      if (nut.a && !(await W.appConfirm(nut.a.join('\n'), { title: 'Check the amount', okLabel: 'It’s right', cancelLabel: 'Change it', danger: false }))) return; if (_ui.fb !== F) return;
       if (nut.w && !(await ask(nut.w.join('\n') + '\n\nIt is saved with this warning.', 'Closed period', 'Change the date'))) return; if (nut.u && !(await ask(nut.u, 'Urea (Red Tractor)'))) return; if (_ui.fb !== F) return;
       var on = isoOf(F.t); if (ids.length && F.on < on) on = F.on;   /* spread before the bill came: the store counts from the spreading */
       A().S().fertStore.push({ id: A().uid('fs'), product: x.product.slice(0, 120), key: (function (p) { return p ? p.id.replace('fert.product.', '') : null; })(A().productBy(x.product)), nPct: x.n, p2o5Pct: x.p, k2oPct: x.k, nForm: form, qty: x.kg >= 1000 ? x.kg / 1000 : x.kg, qtyUnit: x.kg >= 1000 ? 't' : 'kg', on: on, supplier: String(F.t.party || '').slice(0, 120), _new: true });

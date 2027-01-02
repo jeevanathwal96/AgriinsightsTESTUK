@@ -20,7 +20,7 @@
   function D(x) { try { return typeof W.dispDate === 'function' ? W.dispDate(x) : x; } catch (er) { return x; } }
   function toast(m, k) { if (typeof W.toast === 'function') W.toast(m, k || 'info'); }
   function set() { return A().set(); }
-  var FUELS = [['gas_oil', 'Red diesel'], ['diesel', 'Road diesel'], ['petrol', 'Petrol'], ['kerosene', 'Heating oil'], ['lpg', 'LPG'], ['none', 'Not a fuel']];
+  var FUELS = [['gas_oil', 'Red diesel'], ['diesel', 'Road diesel'], ['hvo', 'HVO (renewable diesel)'], ['biodiesel', 'Biodiesel'], ['petrol', 'Petrol'], ['kerosene', 'Heating oil'], ['lpg', 'LPG'], ['none', 'Not a fuel']];
   var PAGE = 10, _ui = { open: null, last: null, more: {} };
 
   /* ── a bill's own name, the same on every device: its server or client id, or for a sample row its date, £ and words ── */
@@ -28,7 +28,11 @@
     if (!k.length) k.push('r-' + [t.date, t.amt, t.desc].join('|').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 70)); return k; }
   function look(map, t) { if (!map) return null; var ks = billKeys(t); for (var i = 0; i < ks.length; i++) if (map[ks[i]] != null) return map[ks[i]]; return null; }
   function billOf(key) { return ((W.ST && W.ST.txns) || []).filter(function (t) { return t && t.type === 'expense' && billKeys(t).indexOf(key) >= 0; })[0] || null; }
-  function notFuel(desc) { return /engine oil|\blube|lubricant|hydraulic|gear oil|transmission oil|two.?stroke|grease|\butto\b|\bstou\b|ad ?blue|additive|anti.?freeze|coolant|filter/i.test(String(desc || '')); }
+  /* sold with fuel, and not fuel. A line that names both ("Red diesel and engine oil") keeps its fuel: fuelPart is what is left of it */
+  var NOTF = /engine oil|\blube|lubricant|hydraulic|gear oil|transmission oil|two.?stroke|grease|\butto\b|\bstou\b|ad ?blue|additive|anti.?freeze|coolant|filter|(exhaust|emission)s? fluid|\bdef\b|(?:diesel|motor|tractor) (?:engine )?oil\b(?!.{0,3}(?:gas|heating))|fuel (?:card fee|treatment|bug)|tank (?:hire|rental|repair|clean|service|inspection)|\b1[05]w.?[34]0\b/i;
+  function fuelPart(desc) { var d = String(desc || ''); if (!NOTF.test(d)) return d;
+    return d.split(/\band\b|\bplus\b|\bwith\b|\s[-–—]\s|[&+,;:()\/]/i).filter(function (p) { return !NOTF.test(p) && /diesel|petrol|gas ?oil|kero|heating oil|burning oil|\blpg\b|propane|\bhvo\b|\bderv\b|unleaded/i.test(p); }).join(', '); }
+  function notFuel(desc) { return NOTF.test(String(desc || '')) && !fuelPart(desc); }
 
   /* the farm's own price a litre for that fuel: this year's bills first, then the nearest other year. No bills, no guess. */
   function price(P, fuel, y) {
@@ -48,7 +52,7 @@
     var out = [], g = P.gaps[y] || [], none = P.gapNone || {}, src = R.fp.src, cur = String(y) === String(today).slice(0, 4), early = cur && today < y + '-03-01';
     var tPerL = {}, lOf = R.fp.energy.fuel || {}; R.fp.rows.forEach(function (r) { if (r.unit === 'litres' && r.qty > 0) Object.keys(lOf).forEach(function (f) { if (Math.abs(lOf[f] - r.qty) < 1e-6) tPerL[f] = r.t / r.qty; }); });
     var fu = g.filter(function (x) { return x.area === 'fuel'; });
-    if (R.fuelFrom === 'log') fu = fu.filter(function (x) { return x.needKind || (x.fuel !== 'gas_oil' && x.fuel !== 'diesel') || R.logAsk; });
+    if (R.fuelFrom === 'log') fu = fu.filter(function (x) { return x.needKind || !W.SusEngineUK.isDiesel(x.fuel) || R.logAsk; });
     fu.forEach(function (x) { var p = x.needLitres && x.fuel ? price(P, x.fuel, y) : null; x.price = p; x.guess = p ? round(x.amt / p) : null; x.t = (x.litres || x.guess || 0) * (tPerL[x.fuel || 'gas_oil'] || 0.00276); });
     var byT = function (a, b) { return b.t - a.t || b.amt - a.amt; }, sum = function (l) { return l.reduce(function (s, x) { return s + (x.t || 0); }, 0); };
     if (R.logAsk) out.push({ k: 'log', area: 'Fuel', holds: true, t: 1e6, log: R.fuelLog, billed: R.dieselBilled, words: 'your fuel log says ' + N(R.fuelLog) + ' litres of diesel, your bills say ' + N(R.dieselBilled) + '. Which should count?', cta: 'Choose' });
@@ -63,11 +67,11 @@
       out.push({ k: 'elec', area: 'Electricity', holds: true, t: sum(el), n: el.length, rows: el.sort(byT), words: pl(el.length, 'power bill has', 'power bills have') + ' no kWh', cta: 'Add the kWh' }); }
     else if (!(R.fp.energy.gridKwh > 0) && !none['elec:' + y] && !early) out.push({ k: 'elecnone', area: 'Electricity', t: 0, words: 'no power bills for ' + y, cta: 'Answer' });
     var fr = R.fert.filter(function (r) { return r.kgN === null; }), per = R.fN > 0 ? (src['Fertiliser'] || 0) / R.fN : 0;
-    if (fr.length) out.push({ k: 'fert', area: 'Fertiliser', holds: true, n: fr.length, t: fr.reduce(function (s, r) { var p = r.nPct != null ? r.nPct : pctFrom(r.product), q = r.qtyUnit === 'kg/ha' ? r.qty * (r.ha || 0) : r.qtyUnit === 't/ha' ? r.qty * 1000 * (r.ha || 0) : r.qtyUnit === 't' ? r.qty * 1000 : r.qtyUnit === 'kg' ? r.qty : 0; return s + (p > 0 && q > 0 ? q * p / 100 * per : 0); }, 0), rows: fr,
-      words: pl(fr.length, 'fertiliser record is', 'fertiliser records are') + ' missing the N % or the amount', cta: 'Add what’s missing' });
+    if (fr.length) out.push({ k: 'fert', area: 'Fertiliser', holds: true, n: fr.length, t: fr.reduce(function (s, r) { var p = r.nPct != null ? r.nPct : pctFrom(r.product), q = r.qtyUnit === 'kg/ha' ? r.qty * (r.ha || 0) : r.qtyUnit === 't/ha' ? r.qty * 1000 * (r.ha || 0) : r.qtyUnit === 't' ? r.qty * 1000 : r.qtyUnit === 'kg' ? r.qty : 0; return s + (p > 0 && q > 0 && !r.big ? q * p / 100 * per : 0); }, 0), rows: fr,
+      words: (function () { var b = fr.filter(function (r) { return r.big; }).length, m = fr.length - b; return [m ? pl(m, 'fertiliser record is', 'fertiliser records are') + ' missing the N % or the amount' : '', b ? pl(b, 'fertiliser record has', 'fertiliser records have') + ' an amount that can’t be right' : ''].filter(Boolean).join(', and '); })(), cta: fr.every(function (r) { return r.big; }) ? 'Correct it' : 'Add what’s missing' });
     else if (!R.fert.length && P.fertOpen[y] > 0) out.push({ k: 'fertnone', area: 'Fertiliser', holds: true, t: 0, gbp: P.fertOpen[y], words: gbp(P.fertOpen[y]) + ' of fertiliser bought, nothing recorded on fields', cta: 'Answer' });
     var li = R.lime.filter(function (r) { return !(r.tonnes > 0); });
-    if (li.length) out.push({ k: 'lime', area: 'Lime', holds: true, t: 0, n: li.length, rows: li, words: pl(li.length, 'lime record is', 'lime records are') + ' missing the tonnes', cta: 'Add the tonnes' });
+    if (li.length) out.push({ k: 'lime', area: 'Lime', holds: true, t: 0, n: li.length, rows: li, words: li.every(function (r) { return r.big; }) ? pl(li.length, 'lime record has', 'lime records have') + ' an amount that can’t be right' : pl(li.length, 'lime record is', 'lime records are') + ' missing the tonnes', cta: 'Add the tonnes' });
     out.forEach(function (x) { x.y = +y; });
     return out.sort(function (a, b) { return b.t - a.t || (b.holds ? 1 : 0) - (a.holds ? 1 : 0); });
   }
@@ -106,7 +110,7 @@
       return h + '<p class="sus-mini sus-gv" id="sg-vat" aria-live="polite"></p>' + bt();
     }
     if (g.k === 'elec') return h + '<p class="sus-mini">The units used, in kWh, are on each bill.</p>' + shown(g).map(function (r, i) { return rowH(r.desc || 'Electricity', D(r.date) + ', ' + gbp(r.amt), inp(rowId(g, i) + '-q', 'kWh', { k: 'elec' }), W.susBills ? W.susBills.gapBtn(r.key, rowId(g, i), 'elec') : ''); }).join('') + '<p class="sus-mini sus-gv" id="sg-vat" aria-live="polite"></p>' + bt();
-    if (g.k === 'fert' || g.k === 'lime') return h + shown(g).map(function (r, i) { var id = rowId(g, i), p = g.k === 'fert' && r.nPct == null ? pctFrom(r.product) : null, okU = ['kg/ha', 't/ha', 'kg', 't'].indexOf(r.qtyUnit) >= 0, needQ = !(r.qty > 0) || !okU, per = /\/ha$/.test(r.qtyUnit || '');
+    if (g.k === 'fert' || g.k === 'lime') return h + shown(g).map(function (r, i) { var id = rowId(g, i), p = g.k === 'fert' && r.nPct == null ? pctFrom(r.product) : null, okU = ['kg/ha', 't/ha', 'kg', 't'].indexOf(r.qtyUnit) >= 0, needQ = !(r.qty > 0) || !okU || !!r.big, per = /\/ha$/.test(r.qtyUnit || '');
         return rowH(r.product || (g.k === 'lime' ? 'Lime' : 'Fertiliser'), [r.field, D(r.date), needQ ? '' : N(r.qty, 2) + ' ' + r.qtyUnit].filter(Boolean).join(', '),
           (g.k === 'fert' && r.nPct == null ? inp(id + '-n', 'N %', { v: p }) : '') + (needQ ? inp(id + '-q', 'Amount') + sel(id + '-u', 'Unit', [['kg/ha', 'kg a hectare'], ['t/ha', 'tonnes a hectare'], ['kg', 'kg in all'], ['t', 'tonnes in all']], okU ? r.qtyUnit : '') : '') + (!(r.ha > 0) && (g.k === 'fert' || needQ || per) ? inp(id + '-h', 'Hectares') : ''),
           p != null ? '<p class="sus-mini">' + N(p, 1) + '% comes from the product’s name. Check it against the bag.</p>' : ''); }).join('') + bt();
@@ -183,16 +187,18 @@
       toast('Saved' + (r.unlogged && g.k !== 'elec' ? '. ' + N(r.unlogged) + ' litres of red diesel not yet logged to a machine' : ''), 'success');
     });
   }
-  function saveRecs(f) {
-    var g = f.g, before = total(g.y), todo = [], ok = true;
+  function saveRecs(f, sure) {
+    var asks = [], g = f.g, before = total(g.y), todo = [], ok = true;
     shown(g).forEach(function (r, i) { if (!ok) return; var id = rowId(g, i), has = function (x) { return !!document.getElementById(id + x); }, q = val(id + '-q'), u = val(id + '-u'), n = val(id + '-n'), h = val(id + '-h'), nv = {};
       if (has('-q') && !q) return;   /* this record is left for later */
       if (has('-n') && !n) { if (has('-q') && q) { ok = false; bad(id + '-n', 'Type the N % from the bag (0 if none).'); } return; }
       if (has('-n')) { if (!(Number(n) >= 0 && Number(n) <= 100)) { ok = false; bad(id + '-n', 'N % is between 0 and 100.'); return; } nv.nPct = Number(n); }
       if (has('-q')) { if (!(Number(q) > 0)) { ok = false; bad(id + '-q', 'The amount must be more than 0.'); return; } if (!u) { ok = false; bad(id + '-u', 'Choose the unit.'); return; } nv.qty = Number(q); nv.qtyUnit = u; }
       if (has('-h') && (g.k === 'fert' || /\/ha$/.test(nv.qtyUnit || r.qtyUnit || ''))) { if (!(Number(h) > 0)) { ok = false; bad(id + '-h', 'Type the hectares it went on.'); return; } nv.areaHa = Number(h); }
+      var ac = A().amountCheck({ nPct: nv.nPct != null ? nv.nPct : r.nPct, qty: nv.qty || r.qty, unit: nv.qtyUnit || r.qtyUnit, ha: nv.areaHa || r.ha, product: r.product });   /* -500 (fault 3) */
+      if (ac && ac.err) { ok = false; bad(id + (has('-q') ? '-q' : has('-n') ? '-n' : '-h'), cap(ac.err)); return; } if (ac) asks.push(cap(ac.ask));
       todo.push([r.id, nv]); });
-    if (!ok) return; if (!todo.length) { toast('Fill in at least one record', 'info'); return; }
+    if (!ok) return; if (asks.length && sure !== true) { W.appConfirm(asks.slice(0, 3).join('\n'), { title: 'Check the amount', okLabel: 'It’s right', cancelLabel: 'Change it', danger: false }).then(function (y) { if (y) saveRecs(f, true); }); return; } if (!todo.length) { toast('Fill in at least one record', 'info'); return; }
     var n0 = todo.filter(function (x) { return W.cropInputNutSet(x[0], x[1]); }).length; if (!n0) return;
     done(g.y, before, pl(n0, 'record') + ' done'); toast('Saved in Crops', 'success');
   }
@@ -227,5 +233,5 @@
       '.sus-ges{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--t2);cursor:pointer}.sus-ges input{width:auto;margin:0;min-height:0;flex:none}.sus-gv{min-height:18px;font-weight:700;color:var(--t1)}.sus-gl{color:var(--gd);font-weight:700}@media (max-width:640px){.sus-gr{grid-template-columns:1fr}.sus-gph{flex-wrap:wrap}}';
     var stl = document.createElement('style'); stl.id = 'sus-gaps-css'; stl.textContent = css; (document.head || document.documentElement).appendChild(stl);
   } catch (er) {}
-  W.susGaps = { yearGaps: yearGaps, card: card, energyNotes: energyNotes, forRecords: forRecords, printed: printed, billKeys: billKeys, look: look, notFuel: notFuel, pctFrom: pctFrom, ui: _ui };
+  W.susGaps = { yearGaps: yearGaps, card: card, energyNotes: energyNotes, forRecords: forRecords, printed: printed, billKeys: billKeys, look: look, notFuel: notFuel, fuelPart: fuelPart, pctFrom: pctFrom, ui: _ui };
 }(window));

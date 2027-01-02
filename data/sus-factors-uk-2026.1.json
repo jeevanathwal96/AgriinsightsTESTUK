@@ -35,6 +35,34 @@
    "checked_on": "2026-11-10"
   },
   {
+   "id": "fuel.hvo.kgco2e_per_l",
+   "label": "HVO (renewable diesel), combustion",
+   "value": 0.03558,
+   "unit": "kg CO2e / litre",
+   "source": "DESNZ, 2026 Government greenhouse gas conversion factors: methodology paper, Table 48",
+   "source_url": "https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026",
+   "version_or_year": "2026 (published 11 Jun 2026)",
+   "status": "confirmed",
+   "note": "Scope 1: methane and nitrous oxide only, 1.04 g CO2e per MJ (Table 48: CH4 0.01, N2O 1.03, direct CO2 0) x 34.2 MJ a litre; the litre figure agrees with a published copy of the DESNZ bioenergy sheet. The CO2 from the plant oil is outside of scopes.",
+   "status_detail": "verified",
+   "version": "2026.1",
+   "checked_on": "2026-12-31"
+  },
+  {
+   "id": "fuel.biodiesel_me.kgco2e_per_l",
+   "label": "Biodiesel (methyl ester), combustion",
+   "value": 0.16751,
+   "unit": "kg CO2e / litre",
+   "source": "DESNZ, 2026 Government greenhouse gas conversion factors: methodology paper, Table 48",
+   "source_url": "https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026",
+   "version_or_year": "2026 (published 11 Jun 2026)",
+   "status": "confirmed",
+   "note": "Scope 1: 5.06 g CO2e per MJ (Table 48: CH4 0.01, N2O 1.03, fossil part of the CO2 4.02) x 33.1 MJ a litre; the litre figure agrees with a published copy of the DESNZ bioenergy sheet. The rest of the CO2 is outside of scopes.",
+   "status_detail": "verified",
+   "version": "2026.1",
+   "checked_on": "2026-12-31"
+  },
+  {
    "id": "fuel.diesel_avg_biofuel.kgco2e_per_l",
    "label": "Diesel (average biofuel blend), forecourt",
    "value": 2.58354,

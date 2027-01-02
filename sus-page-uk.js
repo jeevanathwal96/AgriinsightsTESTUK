@@ -169,7 +169,7 @@
     if (data.settings && typeof data.settings === 'object') { var keep = s.settings || {}; s.settings = Object.assign({}, data.settings); if (keep._local) s.settings._local = keep._local;
       if (s.settings.asks === undefined) { if (keep.asks) s.settings.asks = keep.asks; else delete s.settings.asks; }   /* Phase 5: no asks column on the server yet: keep this device's answers */
       /* -439-sus6: the farm facts column (sus_settings.farm_facts, uk-sus6) may not be there yet: keep this device's answers */
-      ['lambingMonth', 'assumeEmptied', 'weeksFrom', 'assumeAnMfg', 'wfpSoil', 'washAsk', 'washM3Wk', 'yardM2', 'lambsPerEwe', 'rentedIn', 'notCountHa', 'nvzSeen', 'gapLitres', 'gapKind', 'fuelUse', 'gapNone', 'meterKwh', 'elecPick'].forEach(function (k) { if (s.settings[k] === undefined && keep[k] !== undefined) s.settings[k] = keep[k]; }); }
+      ['lambingMonth', 'assumeEmptied', 'weeksFrom', 'assumeAnMfg', 'wfpSoil', 'pigSystem', 'washAsk', 'washM3Wk', 'yardM2', 'lambsPerEwe', 'rentedIn', 'notCountHa', 'nvzSeen', 'gapLitres', 'gapKind', 'fuelUse', 'gapNone', 'meterKwh', 'elecPick'].forEach(function (k) { if (s.settings[k] === undefined && keep[k] !== undefined) s.settings[k] = keep[k]; }); }
     Object.keys(data.tables || {}).forEach(function (k) {
       var srv = data.tables[k]; if (!Array.isArray(srv) || !Array.isArray(s[k])) return;
       var gone = {}; (s.gone[k] || []).forEach(function (id) { gone[String(id)] = 1; });
@@ -224,25 +224,36 @@
   /* Livestock herds of other species are records too. Until the farmer adds batches (pigs, poultry) or a count (goats, deer,
      horses, camelids) in Livestock -> Manure, the herd's head count stands for the whole year, tagged as an estimate. */
   var KIND_COUNT = { goats: 'goat', deer: 'deer', horses: 'horse', camelids: 'alpaca' };
-  function herdsOf(kinds) { return ((W.ST_LS && W.ST_LS.herd) || []).filter(function (h) { return h && !h.removed && !h.planned && (Number(h.qty) || 0) > 0 && kinds.indexOf(EN().herdKind(h.type)) >= 0; }); }
-  function batchesIn() {
+  function herdsOf(kinds, all) { return ((W.ST_LS && W.ST_LS.herd) || []).filter(function (h) { return h && !h.removed && !h.planned && (all || (Number(h.qty) || 0) > 0) && kinds.indexOf(EN().herdKind(h.type)) >= 0; }); }
+  /* -500 (fault 1): the pigs, poultry and other stock kept as a herd, averaged over the year asked for from the movements recorded, not
+     today's number for every year. A herd sold out since is there for the years it was kept. Batches and counts the farmer typed stay as typed. */
+  function stockYear(inp, y) {
+    var E = EN(), avg = function (x) { var n = E.herdYearHead(x.n, (inp.moves || []).filter(function (m) { return String(m.herd) === String(x.herd); }), y, inp.today); return Object.assign({}, x, { n: n, moved: Math.abs(n - x.n) > 1e-9 }); };
+    var go = function (list, all) { return (list || []).filter(function (x) { return !x.fromHerd; }).concat((all || []).map(avg).filter(function (x) { return x.n > 0; })); };
+    return { batches: go(inp.batches, inp.herdBatches).map(function (b) { return b.fromHerd ? Object.assign(b, { placed: y + '-01-01', cleared: y + '-12-31' }) : b; }), counts: go(inp.counts, inp.herdCounts) };
+  }
+  /* herds with no figure in the law or the UK inventory (gamebirds, "Other"): said, never left out without a word */
+  function uncounted() { return ((W.ST_LS && W.ST_LS.herd) || []).filter(function (h) { return h && !h.removed && !h.planned && (Number(h.qty) || 0) > 0 && !EN().herdKind(h.type); }).map(function (h) { return { name: String(h.name || h.type || 'A herd'), n: Number(h.qty) }; }); }
+  function batchesIn(all) {
     var own = (S() ? S().batches : []).map(function (b) { return { local_id: b.id, name: b.name, species: b.species, type: b.type, stage: b.stage || null, placed: b.placed, cleared: b.cleared,
       n: b.n, deaths: b.deaths, where: b.where, repeats: !!b.repeats, empty_weeks: b.emptyWeeks, holding: b.holding || 'own', occupier: b.occupier || null,
-      off_n: b.offN != null ? b.offN : null, crust: b.crust || storeCrust() || null, rangeShare: b.rangeShare != null ? b.rangeShare : null }; });
+      off_n: b.offN != null ? b.offN : null, system: b.species === 'pig' ? set().pigSystem || null : null, crust: b.crust || storeCrust() || null, rangeShare: b.rangeShare != null ? b.rangeShare : null }; });
     var y = today().slice(0, 4), has = { pig: own.some(function (b) { return b.species === 'pig'; }), poultry: own.some(function (b) { return b.species === 'poultry'; }) };
-    herdsOf(['pigs', 'poultry']).forEach(function (h) {
+    if (all) own = [];
+    herdsOf(['pigs', 'poultry'], all).forEach(function (h) {
       var sp = EN().herdKind(h.type) === 'pigs' ? 'pig' : 'poultry'; if (has[sp]) return;
-      var t = String(h.type || '').toLowerCase(), type = sp === 'pig' ? (/sow/.test(t) ? 'sows' : /boar/.test(t) ? 'boars' : 'finishers') : (/broiler/.test(t) ? 'broilers' : /layer|hen/.test(t) ? 'layers' : /turkey/.test(t) ? 'turkeys' : /duck/.test(t) ? 'ducks' : 'broilers');
-      own.push({ local_id: 'herd-' + h.id, name: h.name, species: sp, type: type, stage: null, placed: y + '-01-01', cleared: y + '-12-31', n: h.qty, deaths: 0,
+      var t = String(h.type || '').toLowerCase(), type = sp === 'pig' ? (/sow/.test(t) ? 'sows' : /boar/.test(t) ? 'boars' : 'finishers') : (/broiler/.test(t) ? 'broilers' : /layer|hen/.test(t) ? 'layers' : /turkey/.test(t) ? 'turkeys' : /geese|goose/.test(t) ? 'geese' : /duck/.test(t) ? 'ducks' : 'broilers');
+      own.push({ local_id: 'herd-' + h.id, herd: h.id, system: sp === 'pig' ? set().pigSystem || null : null, name: h.name, species: sp, type: type, stage: null, placed: y + '-01-01', cleared: y + '-12-31', n: Number(h.qty) || 0, deaths: 0,
                  where: /free.range/.test(t) ? 'range' : 'house', repeats: false, holding: 'own', occupier: 'us', fromHerd: true });
     });
     return own;
   }
-  function countsIn() {
+  function countsIn(all) {
     var own = (S() ? S().counts : []).map(function (c) { return { species: c.species, age_band: c.ageBand, milking: c.milking, n: c.n, ownership: c.ownership, occupier: c.occupier, housedMonths: c.housedMonths != null ? c.housedMonths : null, assumeProxy: c.assumeProxy === true }; });
-    herdsOf(['goats', 'deer', 'horses', 'camelids']).forEach(function (h) {
-      var sp = KIND_COUNT[EN().herdKind(h.type)]; if (own.some(function (c) { return c.species === sp || (sp === 'alpaca' && c.species === 'llama'); })) return;
-      own.push({ species: sp, n: h.qty, ownership: /livery/i.test(h.type || '') ? 'notours' : 'ours', occupier: null, milking: /dairy/i.test(h.type || '') ? true : null, fromHerd: true });
+    var typed = own; if (all) own = [];
+    herdsOf(['goats', 'deer', 'horses', 'camelids'], all).forEach(function (h) {
+      var sp = KIND_COUNT[EN().herdKind(h.type)]; if (typed.some(function (c) { return c.species === sp || (sp === 'alpaca' && c.species === 'llama'); })) return;
+      own.push({ species: sp, herd: h.id, n: Number(h.qty) || 0, ownership: /livery/i.test(h.type || '') ? 'notours' : 'ours', occupier: null, milking: /dairy/i.test(h.type || '') ? true : null, fromHerd: true });
     });
     return own;
   }
@@ -291,11 +302,11 @@
       moves: (LS.moves || []).map(function (m) { return { herd: m.herd, reason: m.reason, qty: m.qty, cls: m.cls, toCls: m.toCls, date: m.date }; }),
       reg: (typeof W.susRegKey === 'function') ? W.susRegKey() : null,   /* -438-sus5r: the register never feeds the figures; a change of file or answer only redraws its card */
       spans: (S() ? S().spans : []).map(function (x) { return { kind: x.kind, species: x.species, role: x.role, n: x.n, from: x.from, to: x.to, occupier: x.occupier }; }),
-      batches: batchesIn(), counts: countsIn(),
+      batches: batchesIn(), counts: countsIn(), herdBatches: batchesIn(true), herdCounts: countsIn(true), uncounted: uncounted(),
       manureMoves: (S() ? S().manureMoves : []).map(function (m) { return { kind: m.kind, qty: m.qty, unit: m.unit, manure: m.manure, kg_n: m.kgN, moved_on: m.on }; }),
       opts: { size: st.sucklerSize || null, eweSize: st.eweSize || null, yieldBand: dairyBand(), yieldFromHerd: !st.dairyYield && herdMilk() ? herdMilk().litres : null, lambingMonth: st.lambingMonth || null, ewesIn: st.ewesIn || null, lambsPerEwe: st.lambsPerEwe != null ? st.lambsPerEwe : null },
       assumeEmptied: st.assumeEmptied === true, weeksFrom: st.weeksFrom || null, wash: { ask: st.washAsk === 'yes' || st.washAsk === 'no' ? st.washAsk : null, m3Wk: st.washAsk === 'yes' ? num(st.washM3Wk) : null, yardM2: st.washAsk === 'yes' ? num(st.yardM2) : null },   /* -446 (P0-2) */ assume: { anMfg: st.assumeAnMfg === true }, wfpSoil: st.wfpSoil || null,
-      holdingHa: limitHa(), grossHa: holdingHa(), notCountHa: notCountHa(), rentedInAsk: rentedInAsk(), housing: housing(), pigFeed: st.pigFeed || null,
+      holdingHa: limitHa(), grossHa: holdingHa(), notCountHa: notCountHa(), rentedInAsk: rentedInAsk(), housing: housing(), pigFeed: st.pigFeed || null, pigSystem: st.pigSystem || null,
       stores: (S() ? S().stores : []).map(function (x) { return { local_id: x.id, kind: x.kind, capacity_m3: x.capacityM3, covered: x.covered, built_or_changed: x.builtOrChanged, open_area_m2: x.openAreaM2, removed: x.removed }; }),
       readings: (S() ? S().readings : []).map(function (r) { return { store_local_id: r.store, read_on: r.on, fill_frac: r.frac }; }),
       rainNormal: (typeof W.rnNormalMonthly === 'function') ? W.rnNormalMonthly() : null,
@@ -326,27 +337,35 @@
   /* -440 (UX-10, UX-26): does the farm keep stock at all, and does it keep slurry? A farm with none gets no livestock cards or questions
      (an "Add livestock" link instead); a farm with no slurry gets no slurry store card. */
   function lsOff() { try { return typeof W.entOn === 'function' && !W.entOn('livestock'); } catch (er) { return false; } }
-  function stockInfo(inp) {
+  /* -500: slurry is made by the stock on the farm now. The housing answer stays after a herd is sold, so it is read only for a group with animals
+     in it today; pigs on straw make farmyard manure (SI 2015/668 reg 2 defines slurry; straw muck is not it). */
+  function slurryCattle(inp, man) {
+    var on = {}, h = EN().headOn((man && man.records) || [], inp.today, 'cattle'); Object.keys(h).forEach(function (r) { if (h[r] > 0) on[r === 'suckler' || r === 'bull_breeding' ? 'sucklers' : r === 'dairy' ? 'dairy' : 'followers'] = 1; });
+    return ['sucklers', 'dairy', 'followers'].some(function (g) { var x = set().housing && set().housing[g]; return on[g] && x && x.mode !== 'out' && (x.system === 'slurry' || x.system === 'both'); });
+  }
+  function housedPigs(inp) { return inp.batches.some(function (b) { return b.species === 'pig' && (b.where || 'house') === 'house' && (!b.cleared || b.repeats || b.cleared >= inp.today); }); }
+  function stockInfo(inp, man) {
     var st = set(), any = inp.herds.some(function (h) { return (Number(h.qty) || 0) > 0 || (h.classes || []).some(function (c) { return c.n > 0; }); }) || inp.batches.length > 0 || inp.counts.length > 0 || inp.spans.length > 0;
     var stores = inp.stores.some(function (x) { return !x.removed; }), slurryStore = inp.stores.some(function (x) { return !x.removed && (x.kind === 'lagoon' || x.kind === 'tank'); });
-    var slurry = slurryStore || ['sucklers', 'dairy', 'followers'].some(function (g) { var x = st.housing && st.housing[g]; return x && x.mode !== 'out' && (x.system === 'slurry' || x.system === 'both'); }) || inp.batches.some(function (b) { return b.species === 'pig' && (b.where || 'house') === 'house'; });
+    var slurry = slurryStore || slurryCattle(inp, man) || (housedPigs(inp) && st.pigSystem !== 'fym');
     return { any: any || stores, slurry: slurry, lsOff: lsOff() };
   }
   function setupNeeds(inp, man) {
     var st = set(), rows = (man && man.rows) || [], has = function (re) { return rows.some(function (r) { return re.test(r.key); }); }, n = inp.nation;
-    var cattle = inp.herds.some(function (h) { var k = EN().herdKind(h.type); return k === 'suckler' || k === 'dairy' || k === 'dairy_young' || k === 'store_cattle'; });
+    var kept = function (h) { return (Number(h.qty) || 0) > 0 || (h.classes || []).some(function (c) { return c.n > 0; }); };   /* -500: no questions about a herd that has gone */
+    var cattle = inp.herds.some(function (h) { var k = EN().herdKind(h.type); return kept(h) && (k === 'suckler' || k === 'dairy' || k === 'dairy_young' || k === 'store_cattle'); });
     var gb = ((W.ST_LS && W.ST_LS.herd) || []).filter(function (h) { return h && !h.removed && !h.planned && (Number(h.qty) || 0) > 0 && genericBeef(h) && !(st.beefKind || {})[h.id]; });
     return { rented: st.rentedAsk || null, beefKind: gb.length ? gb.map(function (h) { return h.name || h.type; }) : null,
       sizes: { suckler: n !== 'N' && !st.sucklerSize && has(/^suckler_/), ewe: n !== 'N' && !st.eweSize && has(/^ewe_/), dairy: n !== 'N' && !dairyBand() && has(/^dairy_(lt|60|gt)/) },
       housing: cattle && !(st.housing && (st.housing.sucklers || st.housing.dairy || st.housing.followers)), away: st.awayAsk === 'unsure' ? 'unsure' : st.awayAsk === 'yes' && !inp.spans.length ? 'add' : null,   /* -440 (UX-30) */
-      lambing: inp.herds.some(function (h) { var k = EN().herdKind(h.type); return k === 'ewes'; }) && !st.lambingMonth,
+      lambing: inp.herds.some(function (h) { var k = EN().herdKind(h.type); return kept(h) && k === 'ewes'; }) && !st.lambingMonth, pigSystem: housedPigs(inp) && !st.pigSystem,
       system: cattle && !['sucklers', 'dairy', 'followers'].some(function (g) { return st.housing && st.housing[g] && st.housing[g].system; }),
       /* -440 (UX-17): slurry is kept (a cattle group on slurry, or housed pigs) and no slurry store is recorded: the storage rule can't be
          checked. -441: in an NVZ that is a legal job (the engine cites the storage rule), never "Nothing by law"; 'cattle' or 'pig'
          says which storage window applies */
       store: (function () { if (inp.nvz.inNvz === false || inp.stores.some(function (x) { return !x.removed && (x.kind === 'lagoon' || x.kind === 'tank'); })) return false;
-        if (['sucklers', 'dairy', 'followers'].some(function (g) { var x = st.housing && st.housing[g]; return x && x.mode !== 'out' && (x.system === 'slurry' || x.system === 'both'); })) return 'cattle';
-        return inp.batches.some(function (b) { return b.species === 'pig' && (b.where || 'house') === 'house'; }) ? 'pig' : false; })() };
+        if (slurryCattle(inp, man)) return 'cattle';
+        return housedPigs(inp) && (st.pigSystem === 'slurry' || st.pigSystem === 'both') ? 'pig' : false; })() };   /* not answered yet: asked (pigSystem), not called a legal job */
   }
 
   /* ── the one computation ── */
@@ -360,15 +379,16 @@
     if (inp.nation === 'N' && !(W.SUS_FLAGS && W.SUS_FLAGS.ni)) return { blocked: 'ni', nation: 'N' };
     var key = E.inputsHash(inp);
     if (_cache.key === key && _cache.val) return _cache.val;
-    var man = E.yearManure(inp, L, F);
+    var sy = stockYear(inp, inp.year), man = E.yearManure(Object.assign({}, inp, sy), L, F);
+    if (!man.refused && inp.uncounted.length) man.estimates = (man.estimates || []).concat(['not counted, as there is no official figure: ' + inp.uncounted.map(function (u) { return u.name + ' (' + N(u.n) + ')'; }).join(', ')]);
     if (!man.refused && inp.rentedInAsk) man.estimates = (man.estimates || []).concat(['the rented land counted as inside the farm size until you say (the smaller area, the cautious side)']);   /* -447 (P1-5) */
     if (!man.refused && inp.notCountHa == null && inp.grossHa) man.estimates = (man.estimates || []).concat(['the area includes any buildings, yards, roads, water and ungrazed woodland until you say how much that is (Farm profile)']);   /* -473 (S4) */
     if (man.refused) return { refused: man.refused };
     /* -439-sus6 (S18): only the open surface the farmer gave; no 1 m² per 2.1 m³ rule */
     var area = 0; inp.stores.forEach(function (s) { if (!s.removed && (s.kind === 'lagoon' || s.kind === 'tank') && s.covered !== true && num(s.open_area_m2) > 0) area += num(s.open_area_m2); });
     var RW = inp.rainWet || {}, followers = inp.herds.some(function (h) { var k = E.herdKind(h.type); return k === 'dairy' || k === 'dairy_young'; }) ? 'dairy' : 'beef';
-    var flow = E.slurryInflow({ nation: inp.nation, monthly: man.monthly, year: inp.year, housing: inp.housing, openAreaM2: area, rainMm: RW.mm, rainBasis: RW.basis, pigFeed: inp.pigFeed, pigBatches: inp.batches, followers: followers, washM3Wk: inp.wash ? inp.wash.m3Wk : null, yardM2: inp.wash ? inp.wash.yardM2 : null }, L, F || {});
-    var anyPig = inp.batches.some(function (b) { return b.species === 'pig' && (b.where || 'house') === 'house'; }), anyPoultry = inp.batches.some(function (b) { return b.species === 'poultry' && (b.where || 'house') !== 'field'; });   /* the pig rule is for pig slurry: housed pigs */
+    var flow = E.slurryInflow({ nation: inp.nation, monthly: man.monthly, year: inp.year, housing: inp.housing, openAreaM2: area, rainMm: RW.mm, rainBasis: RW.basis, pigFeed: inp.pigFeed, pigBatches: sy.batches, followers: followers, washM3Wk: inp.wash ? inp.wash.m3Wk : null, yardM2: inp.wash ? inp.wash.yardM2 : null }, L, F || {});
+    var anyPig = inp.batches.some(function (b) { return b.species === 'pig' && (b.where || 'house') === 'house' && b.system !== 'fym'; }), anyPoultry = inp.batches.some(function (b) { return b.species === 'poultry' && (b.where || 'house') !== 'field'; });   /* the pig rule is for pig slurry: housed pigs */
     var places = { sow: 0, finisher: 0, poultry: 0 }; inp.batches.forEach(function (b) { var n = Number(b.n) || 0; if (b.species === 'poultry') places.poultry += n; else if (/sow|gilt/.test(b.type || '')) places.sow += n; else places.finisher += n; });
     var store = E.storePlan({ nation: inp.nation, nvz: inp.nvz.inNvz, stores: inp.stores, readings: inp.readings, inflowPerDay: flow.perDay || [0,0,0,0,0,0,0,0,0,0,0,0], today: inp.today,
                               kind: anyPig ? 'pig' : 'cattle', places: places, hasPigOrPoultry: anyPig || anyPoultry, soil: inp.soil, assumeEmptied: inp.assumeEmptied, weeksFrom: inp.weeksFrom, washAsk: inp.wash ? inp.wash.ask : null, washGiven: !!(inp.wash && (inp.wash.m3Wk != null || inp.wash.yardM2 != null)) }, L);
@@ -390,8 +410,8 @@
        The legal inputs go with it so the card can say when the register's numbers would change a legal answer (U17). */
     var reg = null;
     try { reg = (typeof W.susRegCompute === 'function') ? W.susRegCompute(inp, { manure: { nation: inp.nation, year: inp.year, today: inp.today, herds: inp.herds, animals: inp.animals, moves: inp.moves, spans: inp.spans,
-        batches: inp.batches, counts: inp.counts, manureMoves: inp.manureMoves, opts: inp.opts, holdingHa: inp.holdingHa },
-      inflow: { nation: inp.nation, year: inp.year, housing: inp.housing, openAreaM2: area, rainMm: RW.mm, rainBasis: RW.basis, pigFeed: inp.pigFeed, pigBatches: inp.batches, followers: followers },
+        batches: sy.batches, counts: sy.counts, manureMoves: inp.manureMoves, opts: inp.opts, holdingHa: inp.holdingHa },
+      inflow: { nation: inp.nation, year: inp.year, housing: inp.housing, openAreaM2: area, rainMm: RW.mm, rainBasis: RW.basis, pigFeed: inp.pigFeed, pigBatches: sy.batches, followers: followers },
       store: inp.stores.length ? { nation: inp.nation, nvz: inp.nvz.inNvz, stores: inp.stores, readings: inp.readings, today: inp.today, kind: anyPig ? 'pig' : 'cattle', places: places, hasPigOrPoultry: anyPig || anyPoultry, soil: inp.soil, assumeEmptied: inp.assumeEmptied, weeksFrom: inp.weeksFrom } : null,
       base: { perHa: man.perHa, over: man.over, storeStatus: inp.stores.length ? store.status : null } }) : null; } catch (er) { console.warn('register check', er); reg = null; }
     /* -439-sus6 (L15): NI goats have their own inventory, due 5 January */
@@ -403,7 +423,7 @@
     var nn = nCompute(inp);
     jobs = jobs.concat(E.nitrogenJobs({ nation: inp.nation, today: inp.today, year: inp.year, records: nn.rec, soil: nn.has && !(inp.nation === 'S' && set().wfpSoil === 'no') ? nn.soil : null,   /* -439-sus6 (L20): Scotland asks whether soil analysis is one of the WFP items */ urea: nn.urea, states: inp.taskStates, fmt: D }, L))
                .sort(function (a, b) { return (a.kind === 'law' ? 0 : 1) - (b.kind === 'law' ? 0 : 1) || ((a.dueIn == null ? 9999 : a.dueIn) - (b.dueIn == null ? 9999 : b.dueIn)); });
-    var val = { nation: inp.nation, year: inp.year, today: inp.today, manure: man, inflow: flow, store: store, sheep: sheep, goats: goats, jobs: jobs, need: need, nvz: inp.nvz, n: nn, reg: reg, stock: stockInfo(inp),
+    var val = { nation: inp.nation, year: inp.year, today: inp.today, manure: man, inflow: flow, store: store, sheep: sheep, goats: goats, jobs: jobs, need: need, nvz: inp.nvz, n: nn, reg: reg, stock: stockInfo(inp, man),
                 holdingHa: inp.holdingHa, grossHa: inp.grossHa, notCountHa: inp.notCountHa, inputs: inp, hash: key, law_set: inp.law, factor_set: inp.fac };
     /* Phase 4: farm health (footprint, energy, water, nature, targets), from the same inputs, in the same object */
     try { val.h = (typeof W.susHealthCompute === 'function') ? W.susHealthCompute(val) : null; } catch (er) { console.warn('sustainability health', er); val.h = null; }
@@ -806,7 +826,7 @@
   var STAGES_NI = { 'pig:weaners': ['w18', 'w35', 'w105'], 'pig:finishers': ['g35', 'g105', 'f105'], 'poultry:broilers': ['broiler_hot', 'broiler_conv', 'broiler_fr'], 'poultry:turkeys': ['turkey_0_6w', 'turkey_6w_kill', 'turkey_0_kill'],
                     'poultry:ducks': ['duck_fattening'], 'poultry:layers': ['layer', 'layer_fr'], 'poultry:pullets': ['pullet'], 'poultry:breeders': ['breeder_0_18w', 'breeder_18_60w'] };
   var BATCH_TYPES = { pig: [['finishers', 'Finishing pigs'], ['weaners', 'Weaners'], ['sows', 'Sows'], ['gilts', 'Maiden gilts'], ['boars', 'Boars']],
-                      poultry: [['layers', 'Laying hens'], ['pullets', 'Pullets'], ['broilers', 'Broilers'], ['breeders', 'Breeding birds'], ['turkeys', 'Turkeys'], ['ducks', 'Ducks']] };
+                      poultry: [['layers', 'Laying hens'], ['pullets', 'Pullets'], ['broilers', 'Broilers'], ['breeders', 'Breeding birds'], ['turkeys', 'Turkeys'], ['ducks', 'Ducks'], ['geese', 'Geese']] };
   function batchesHtml(c) {
     var s = S(), h = '', E = EN();
     s.batches.forEach(function (b) {
@@ -816,7 +836,7 @@
         e('Placed ' + D(b.placed) + (b.cleared ? ', cleared ' + D(b.cleared) : '') + (b.deaths ? ', ' + pl(b.deaths, 'death') + (c.nation === 'N' ? '' : ' (counted at half: our averaging rule)') : '') + (b.repeats ? ', repeats after ' + pl(b.emptyWeeks || 0, 'empty week') : '') + '. ') +
         (r ? e(N(r.kg) + ' kg N this year') + (r.estimate ? ' <span class="sus-tag">Estimate</span> ' + e(r.why) : '') : 'Not worked out: dates needed.') + '</p>' +
         (c.nation === 'N' ? '<label class="sus-f"><span>How many went off the farm from this batch?</span><input type="number" min="0" data-sf="boff:' + e(b.id) + '" value="' + e(b.offN != null ? b.offN : '') + '" placeholder="Needs your answer"></label>' + (b.offN == null ? '<p class="sus-mini">Until you answer we count every one placed (the higher figure).</p>' : '') : '') +
-        (b.species === 'pig' && (b.where || 'house') === 'house' ? '<div class="sus-q"><span class="sus-ql">Does the slurry crust over, or is the store covered?</span>' + seg('bcrust', b.crust ? b.id + ':' + b.crust : '', [[b.id + ':crust', 'Crusts over'], [b.id + ':none', 'No crust'], [b.id + ':cover', 'Covered']], 'Pig slurry crust') + '</div>' : '') +
+        (b.species === 'pig' && (b.where || 'house') === 'house' && set().pigSystem !== 'fym' ? '<div class="sus-q"><span class="sus-ql">Does the slurry crust over, or is the store covered?</span>' + seg('bcrust', b.crust ? b.id + ':' + b.crust : '', [[b.id + ':crust', 'Crusts over'], [b.id + ':none', 'No crust'], [b.id + ':cover', 'Covered']], 'Pig slurry crust') + '</div>' : '') +
         (b.species === 'poultry' && b.where === 'range' ? '<label class="sus-f"><span>About what share of the day are they out on the range? %</span><input type="number" min="0" max="100" data-sf="brange:' + e(b.id) + '" value="' + e(b.rangeShare != null ? b.rangeShare : '') + '" placeholder="Needs your answer"></label>' : '') +
         (b.holding === 'other' ? '<div class="sus-q"><span class="sus-ql">On someone else’s land. Who has it at their disposal while the stock is there?</span>' + seg('bocc', b.occupier ? b.id + ':' + b.occupier : '', [[b.id + ':us', 'We do'], [b.id + ':them', 'They do']], 'Occupier') + '</div>' : '') +
         '</div><button class="sus-lnk" data-sa="bdel" data-v="' + e(b.id) + '">Remove</button></div>';
@@ -829,7 +849,7 @@
       /* -440 (UX-03): the species, the type and where they are start unanswered ("Choose…"), are kept on every redraw (setHtml),
          and the land question is asked first, so nothing typed is lost and no type is chosen silently */
       h += '<div class="sus-form"><div class="sus-q"><span class="sus-ql">On your land or someone else’s?</span>' + seg('bhold', f.holding || '', [['own', 'Ours, or land we rent'], ['other', 'Someone else’s land']], 'Holding') + '</div>' + seg('bsp', f.species || '', [['pig', 'Pigs'], ['poultry', 'Poultry']], 'Species') +
-        (f.species ? '<div class="sus-row3"><label class="sus-f"><span>Type</span><select id="sus-b-type"><option value=""' + (f.type ? '' : ' selected') + '>Choose…</option>' + BATCH_TYPES[f.species].map(function (x) { return '<option value="' + x[0] + '"' + (f.type === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>' +
+        (f.species ? '<div class="sus-row3"><label class="sus-f"><span>Type</span><select id="sus-b-type"><option value=""' + (f.type ? '' : ' selected') + '>Choose…</option>' + BATCH_TYPES[f.species].filter(function (x) { return !ni || x[0] !== 'geese'; }).map(function (x) { return '<option value="' + x[0] + '"' + (f.type === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>' +
         (stages.length ? '<label class="sus-f"><span>Stage or weight band (optional)</span><select id="sus-b-stage"><option value="">Not sure yet</option>' + stages.map(function (k) { return '<option value="' + e(k) + '">' + e(lab(k)) + '</option>'; }).join('') + '</select></label>' : '') +
         '<label class="sus-f"><span>Name (optional)</span><input type="text" maxlength="80" id="sus-b-name"></label></div>' : '<p class="sus-mini">Pigs or poultry?</p>') +
         '<div class="sus-row3"><label class="sus-f"><span>How many placed</span><input type="number" min="1" id="sus-b-n"></label><label class="sus-f"><span>Deaths so far</span><input type="number" min="0" id="sus-b-d"></label><label class="sus-f"><span>Where</span><select id="sus-b-where"><option value=""' + (f.where ? '' : ' selected') + '>Choose…</option><option value="house"' + (f.where === 'house' ? ' selected' : '') + '>In a house</option><option value="range"' + (f.where === 'range' ? ' selected' : '') + '>House with a range</option><option value="field"' + (f.where === 'field' ? ' selected' : '') + '>Outdoors in a field</option></select></label></div>' +
@@ -837,7 +857,8 @@
         '<div class="sus-row3"><label class="sus-f"><span>Placed</span><input type="date" id="sus-b-placed"></label><label class="sus-f"><span>Cleared (blank if still in)</span><input type="date" id="sus-b-cleared"></label><label class="sus-f"><span>Empty weeks before the next batch (if it repeats)</span><input type="number" min="0" id="sus-b-empty"></label></div>' +
         '<div class="sus-bt"><button class="btn-pri sm" data-sa="bsave">Save batch</button><button class="sus-lnk" data-sa="bcancel">Cancel</button></div></div>';
     } else h += '<div class="sus-bt"><button class="btn-sec sm" data-sa="bopen">Add a pig or poultry batch</button></div>';
-    if (s.batches.some(function (b) { return b.species === 'pig' && b.where === 'house'; })) h += '<div class="sus-q"><span class="sus-ql">How are the finishing pigs fed?</span>' + seg('pigfeed', set().pigFeed || '', [['dry', 'Dry fed'], ['liquid', 'Liquid fed']], 'Pig feed') + (set().pigFeed ? '' : '<p class="sus-mini">Liquid feeding doubles the slurry. Until you answer we use the liquid-fed figure (the higher legal row) and say so.</p>') + '</div>';
+    if (c.inputs.batches.some(function (b) { return b.species === 'pig' && (b.where || 'house') === 'house'; })) h += '<div class="sus-q"><span class="sus-ql">How is the pigs’ muck kept?</span>' + seg('pigsys', set().pigSystem || '', [['slurry', 'As slurry'], ['fym', 'On straw, as farmyard manure'], ['both', 'Some of each']], 'Pig muck') + (set().pigSystem ? '' : '<p class="sus-mini">Until you answer we count it as slurry and say so.</p>') + '</div>';
+    if (set().pigSystem !== 'fym' && c.inputs.batches.some(function (b) { return b.species === 'pig' && (b.where || 'house') === 'house'; })) h += '<div class="sus-q"><span class="sus-ql">How are the finishing pigs fed?</span>' + seg('pigfeed', set().pigFeed || '', [['dry', 'Dry fed'], ['liquid', 'Liquid fed']], 'Pig feed') + (set().pigFeed ? '' : '<p class="sus-mini">Liquid feeding doubles the slurry. Until you answer we use the liquid-fed figure (the higher legal row) and say so.</p>') + '</div>';
     return sec('sus-batches', 'Pig and poultry batches', h, 'Each batch once: when it came in and went out, how many, and deaths. ' + (c.nation === 'N' ? 'Northern Ireland counts each batch by its stage or crop.' : 'The legal figure is per place a year, so a batch counts for the days it is on the farm.'));
   }
   var COUNT_SP = [['goat', 'Goats'], ['deer', 'Deer'], ['horse', 'Horses and ponies'], ['donkey', 'Donkeys'], ['alpaca', 'Alpacas'], ['llama', 'Llamas']];
@@ -1079,6 +1100,7 @@
       case 'bsave': batchSave(); return;
       case 'bdel': removeRow('batches', v); save('Batch removed'); return;
       case 'bocc': var bo = v.split(':'), bb = s.batches.filter(function (x) { return x.id === bo[0]; })[0]; if (bb) { bb.occupier = bo[1]; save('Saved'); } return;
+      case 'pigsys': st.pigSystem = v; save('Saved'); return;
       case 'pigfeed': st.pigFeed = v; save('Saved'); return;
       case 'copen': _ui.cf = true; redraw(); return;
       case 'ccancel': _ui.cf = null; redraw(); return;
@@ -1267,7 +1289,7 @@
     if (!why || !reasons || reasons.some(function (o) { return o.id === why; })) return null;
     return 'That reason does not cover ' + what + ' on this date. Choose one of: ' + reasons.map(function (o) { return o.label; }).join('; ') + '.';
   }
-  function moveSave() {
+  function moveSave(sure) {
     var on0 = val('sus-m-on'), q = num(val('sus-m-qty')), k = num(val('sus-m-kgn')), kind = val('sus-m-kind'), fld = val('sus-m-field'), ar = num(val('sus-m-area'));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(on0)) { W.toast && W.toast('When was it?', 'info'); return; }
     if (!(q > 0) && !(k > 0)) { W.toast && W.toast('How much was moved?', 'info'); return; }   /* a blank box is not 0 */
@@ -1275,6 +1297,10 @@
     var L0 = kind === 'spread' && fld ? landOf(fld) : null;
     var m = { id: uid('mm'), kind: kind, on: on0, manure: val('sus-m-man'), qty: q, unit: val('sus-m-unit') || 't', kgN: k !== null && k >= 0 ? k : null, toName: String(val('sus-m-to')).slice(0, 120), toCph: String(val('sus-m-cph')).slice(0, 20),
               field: L0 ? L0.id : null, areaHa: L0 ? (ar !== null ? ar : (L0.area || null)) : null, _new: true };
+    if (kind === 'spread' && m.areaHa > 0) { var mk = moveKgN(m), mh = mk != null ? mk / m.areaHa : 0;   /* -500 (fault 3) */
+      if (mh > EN().MAX_ORGN_HA) { W.toast && W.toast('That works out at ' + N(mh) + ' kg of nitrogen a hectare. Check the amount and the area', 'error'); return; }
+      if (sure !== true && (mh > 500 || (L0.area > 0 && m.areaHa > L0.area * 1.05 + 0.05))) { W.appConfirm(mh > 500 ? 'That works out at ' + N(mh) + ' kg of nitrogen a hectare, over twice the 250 kg yearly limit for manure on a field in an NVZ. Is the amount right?' : N(m.areaHa, 2) + ' ha is more than the field, which is ' + N(L0.area, 2) + ' ha. Is that right?',
+        { title: 'Check the amount', okLabel: 'It’s right', cancelLabel: 'Change it', danger: false }).then(function (y) { if (y) moveSave(true); }); return; } }
     var late = kind === 'spread' ? lateCheck(on0) : null;   /* -445 (decision 1): always saved; the toast says it was late */
     /* -477 (F1): the limits after the closed period (amount, 3 weeks apart, Scotland one type): saved with the warning, never refused */
     var aft = kind === 'spread' && MOVE_ORG[m.manure] ? acCheck([{ id: '_new', field: m.field, fieldName: L0 ? L0.name : '', land: L0 && L0.landType === 'grass' ? 'grass' : 'arable', date: on0, organic_kind: MOVE_ORG[m.manure], qty: q, qty_unit: m.unit, area_ha: m.areaHa }]) : null;
@@ -1439,7 +1465,7 @@
     var st = set(), nf = st.nFields || {};
     var lands = landsAll().filter(function (l) { return l.planted0; }).map(function (l) { return Object.assign({}, l, { opts: nf[l.id] || {} }); });
     /* Phase 4: lime is logged as a fertiliser input with no N; it is for the carbon (and soil), not the NVZ record */
-    var inputs = ((W.ST_CROP && W.ST_CROP.inputs) || []).filter(function (x) { return x && x.kind === 'fertiliser' && !(typeof W.susLimeKind === 'function' && W.susLimeKind(x.product)); }).map(function (x) { var pr = productBy(x.product);
+    var inputs = ((W.ST_CROP && W.ST_CROP.inputs) || []).filter(function (x) { return x && x.kind === 'fertiliser' && !(typeof W.susLimeKind === 'function' && W.susLimeKind(x.product, x.nPct)); }).map(function (x) { var pr = productBy(x.product);
       return { id: x.id, land: x.land, kind: x.kind, date: x.date, product: x.product, n_pct: x.nPct, p2o5_pct: x.p2o5Pct, k2o_pct: x.k2oPct, qty: x.qty, qty_unit: x.qtyUnit, area_ha: x.areaHa,
                organic_kind: x.organicKind || null, applied: x.applied, n_form: x.nForm || (pr ? pr.n_form : null), kg_per_l: pr && pr.kg_per_l ? pr.kg_per_l : null, closed_reason: x.closedReason || null, avail_pct: x.availPct != null ? x.availPct : null }; });
     var spreads = (S() ? S().manureMoves : []).filter(function (m) { return m && m.kind === 'spread'; }).map(function (m) { var L0 = m.field != null ? landOf(m.field) : null, lab = MANURES.filter(function (k) { return k[0] === m.manure; })[0];
@@ -1454,7 +1480,12 @@
     var E = EN(), L = LAW(), F = FAC() || {}, n = inp.n, t = inp.today, nv = inp.nvz ? inp.nvz.inNvz : null;
     var rec = E.nvzRecords({ nation: inp.nation, nvz: nv, today: t, from: E._util.yearFrom ? E._util.yearFrom(t) : E._util.addDays(t, -364), to: t, lands: n.lands, inputs: n.inputs, spreads: n.spreads, soil: inp.soil, north: n.north, organicStatus: orgStatus() }, L, F);
     var cropFields = n.lands.filter(function (l) { return l.kind === 'crop'; });
-    var soil = cropFields.length ? E.soilDue(inp.nation, cropFields, n.tests, t, L) : null;
+    /* -500 (fault 6): the test is owed for the land manure or fertiliser goes on, crop or grass, in Crops or Livestock. In England a field is asked
+       about when something was spread on it in the last 12 months; the scheme rows (Wales, Scotland) keep every crop field too. */
+    var since = E._util.addDays(t, -365), spread = {}, tested = {}; n.inputs.forEach(function (x) { if (x.applied !== false && x.date >= since && x.date <= t) spread[String(x.land)] = 1; });
+    n.spreads.forEach(function (x) { if (x.field != null && x.date >= since && x.date <= t) spread[String(x.field)] = 1; }); n.tests.forEach(function (x) { tested[String(x.land)] = 1; });
+    var soilFields = landsAll().filter(function (l) { var i = String(l.id); return (l.kind === 'crop' && l.planted0) || spread[i] || tested[i]; }).map(function (l) { return { id: l.id, name: l.name, spread: !!spread[String(l.id)] }; });
+    var soil = soilFields.length ? E.soilDue(inp.nation, soilFields, n.tests, t, L) : null;
     var urea = n.inputs.map(function (x) { return Object.assign({ id: x.id, date: x.date, product: x.product }, E.ureaCheck({ nation: inp.nation, member: n.member, appliedOn: x.date, n_form: x.n_form, product: x.product }, L)); }).filter(function (u) { return u.applies; });
     var y1 = +t.slice(0, 4) + 1, plans = cropFields.map(function (l) {
       var tt = n.tests.filter(function (x) { return String(x.land) === String(l.id); }), sn = tt.filter(function (x) { return x.sns != null; }).sort(function (a, b) { return String(a.id) < String(b.id) ? 1 : -1; })[0] || null;
@@ -1475,7 +1506,7 @@
     var br = (R.breaches || []).length;
     if (br) { st = ['r', 'Spread in a closed period']; big = pl(br, 'application') + ' in a closed period with no lawful route recorded' + (over.length || orgOver ? '; ' + big.charAt(0).toLowerCase() + big.slice(1) : ''); }
     var line = (R.rows.length ? pl(R.rows.length, 'application') + ' in the last 12 months. ' : '') + (R.organic.applies === false ? 'Organic manure: ' + (R.organic.why || 'no 250 kg field limit here') + '.' : worst > 0 ? 'Organic manure: the most on one field is ' + N(worst) + ' of 250 kg N/ha' + (orgOver ? ' (over on ' + pl(orgOver, 'field') + ')' : '') + '.' : 'No organic manure spread on a field.') +   /* -446: with no field limit the table is empty - never read that as no manure */   /* -440 (UX-33): never "up to 0 of 250" */
-      (X.soil ? ' Soil tests: ' + (X.soil.due + X.soil.missing ? pl(X.soil.due + X.soil.missing, 'field') + (X.soil.due + X.soil.missing === 1 ? ' needs one' : ' need one') + (X.soil.law ? ' (law)' : ' (scheme)') : 'up to date') + '.' : '');   /* UX-48 */
+      (X.soil ? ' Soil tests: ' + (X.soil.due + X.soil.missing ? pl(X.soil.due + X.soil.missing, 'field') + (X.soil.due + X.soil.missing === 1 ? ' needs one' : ' need one') + (X.soil.law ? ' (law)' : ' (scheme)') : X.soil.fields.length ? 'up to date' : 'none needed until you next spread') + '.' : '');   /* UX-48 */
     return { big: big, st: st, line: line };
   }
   /* ── Crops -> Compliance: the nitrogen and soil records (Crops owns them) ── */
@@ -1556,12 +1587,13 @@
     if (!S0) return sec('sus-soil', 'Soil tests', '<p class="sus-mini">Add your fields in Crops first.</p>');
     if (c.nation === 'S') h += '<div class="sus-q"><span class="sus-ql">Is soil analysis one of your Whole Farm Plan items?</span>' + seg('wfpsoil', set().wfpSoil || '', [['yes', 'Yes'], ['no', 'No']], 'Whole Farm Plan soil analysis') + (set().wfpSoil ? '' : '<p class="sus-mini">Not answered yet: the soil job shows until you say.</p>') + '</div>';
     h += '<p class="sus-mini">' + e(S0.label + '. ' + (S0.law ? 'The law.' : 'A scheme action, not law.') + (S0.status === 'pending' ? ' To confirm: checked against the scheme rules before the pilot.' : '') + ' ' + (S0.cite ? S0.cite.source : '')) + '</p>';
-    h += '<div class="sus-scroll"><table class="sus-t"><tr><th>Field</th><th>Last test</th><th>Next due</th><th>Status</th><th>Lab report</th></tr>' + S0.fields.map(function (f) {
+    if (S0.fields.length) h += '<div class="sus-scroll"><table class="sus-t"><tr><th>Field</th><th>Last test</th><th>Next due</th><th>Status</th><th>Lab report</th></tr>' + S0.fields.map(function (f) {
       var t = s.soilTests.filter(function (x) { return String(x.land) === String(f.id) && x.on === f.last; })[0];
       var st = f.state === 'missing' ? ['a', 'No test'] : f.state === 'due' ? ['r', 'Due now'] : f.state === 'soon' ? ['a', 'Due soon'] : ['g', 'Up to date'];
       return '<tr><td>' + e(f.name) + '</td><td>' + e(f.last ? D(f.last) + (t ? ' (pH ' + (t.ph != null ? N(t.ph, 1) : '-') + ', P ' + (t.p != null ? t.p : '-') + ', K ' + (t.k != null ? t.k : '-') + ', Mg ' + (t.mg != null ? t.mg : '-') + ')' : '') : '') + '</td><td>' + e(f.dueOn ? D(f.dueOn) : '') + '</td><td>' + stPill(st) + '</td><td>' +
         (t && t.attachment ? '<button class="sus-lnk" data-sa="stview" data-v="' + e(t.id) + '">Open</button>' : '') + '</td></tr>'; }).join('') + '</table></div>';
-    if (_ui.st) h += '<div class="sus-form"><div class="sus-row3"><label class="sus-f"><span>Field</span><select id="sus-st-land">' + landsAll().filter(function (l) { return l.kind === 'crop'; }).map(function (l) { return '<option value="' + e(l.id) + '">' + e(l.name) + '</option>'; }).join('') + '</select></label>' +
+    if (S0.idle && S0.idle.length) h += '<p class="sus-mini">' + e((S0.idle.length > 3 ? S0.idle.length + ' fields' : S0.idle.map(function (f) { return f.name; }).join(', ')) + ': nothing spread in the last 12 months, so no test is needed yet. The law asks for one before manure or fertiliser goes on.') + '</p>';
+    if (_ui.st) h += '<div class="sus-form"><div class="sus-row3"><label class="sus-f"><span>Field</span><select id="sus-st-land">' + landsAll().map(function (l) { return '<option value="' + e(l.id) + '">' + e(l.name) + '</option>'; }).join('') + '</select></label>' +
       '<label class="sus-f"><span>Sampled on</span><input type="date" id="sus-st-on"></label><label class="sus-f"><span>Lab (optional)</span><input type="text" maxlength="120" id="sus-st-lab"></label></div>' +
       '<div class="sus-row3"><label class="sus-f"><span>pH</span><input type="number" step="0.1" min="3" max="10" id="sus-st-ph"></label><label class="sus-f"><span>P Index</span><input type="number" step="1" min="0" max="9" id="sus-st-p"></label><label class="sus-f"><span>K Index</span><input type="number" step="1" min="0" max="9" id="sus-st-k"></label></div>' +
       '<div class="sus-row3"><label class="sus-f"><span>Mg Index</span><input type="number" step="1" min="0" max="9" id="sus-st-mg"></label><label class="sus-f"><span>Organic matter % (optional)</span><input type="number" step="0.1" min="0" max="100" id="sus-st-om"></label><label class="sus-f"><span>Lab report PDF (optional)</span><input type="file" accept="application/pdf,image/*" id="sus-st-file"></label></div>' +
@@ -1718,6 +1750,22 @@
   }
   /* read the block; check the closed period and the urea rule for every field ticked. One engine function decides. */
   /* vals: the same answers given by a fertiliser bill (sus-bills-uk.js) instead of the Crops form */
+  /* -500 (fault 3): one check of the amount for every form that takes one (Crops, a fertiliser bill, "Finish your figures", manure).
+     err = it can't be right, so it isn't saved; ask = unusual, so the farmer is asked once. o: {nPct, qty, unit, ha, fieldHa, organicKind, product, name} */
+  function amountCheck(o) {
+    var E = EN(), L = LAW(), ha = num(o.ha), q = num(o.qty), at = o.name ? o.name + ': ' : '', wrong = '. Check the amount and the unit.';
+    if (ha > 0 && o.fieldHa > 0 && ha > o.fieldHa * 1.05 + 0.05) return { ask: at + N(ha, 2) + ' ha is more than the field, which is ' + N(o.fieldHa, 2) + ' ha. Is that right?' };
+    if (!(ha > 0) || !(q > 0)) return null;
+    var lime = !o.organicKind && (num(o.nPct) === 0 || (typeof W.susLimeKind === 'function' && W.susLimeKind(o.product, o.nPct)));
+    if (lime) { var f = { 'kg/ha': 0.001, 't/ha': 1, kg: 0.001 / ha, t: 1 / ha }[o.unit], tp = f ? q * f : null;
+      return tp > 50 ? { err: at + 'that works out at ' + N(tp) + ' tonnes a hectare' + wrong } : tp > 20 ? { ask: at + 'that works out at ' + N(tp, 1) + ' tonnes a hectare, which is a lot. Is the amount right?' } : null; }
+    var r = E.inputN({ applied: true, n_pct: o.nPct, qty: q, qty_unit: o.unit, area_ha: ha, organic_kind: o.organicKind || null, nation: nationKey() }, FAC(), L);
+    if (r && r.big) return { err: at + 'that works out at ' + N(r.big) + ' kg of nitrogen a hectare, far more than any crop is given' + wrong };
+    if (!r || r.kgNHa == null) return null;
+    if (o.organicKind) return r.kgNHa > 500 ? { ask: at + 'that works out at ' + N(r.kgNHa) + ' kg of nitrogen a hectare, over twice the 250 kg yearly limit for manure on a field in an NVZ. Is the amount right?' } : null;
+    var nm = L && L.nations && L.nations[nationKey()] && L.nations[nationKey()].nmax, cs = (nm && nm.value && nm.value.crops) || {}, top = Object.keys(cs).reduce(function (m, k) { return Math.max(m, (cs[k] && num(cs[k].n)) || 0); }, 0) || 370;
+    return r.kgNHa > top ? { ask: at + 'that works out at ' + N(r.kgNHa) + ' kg of nitrogen a hectare in one go. The most any crop is allowed in a year in an NVZ is about ' + N(top) + ' kg. Is the amount right?' } : null;
+  }
   function ciRead(landIds, date, product, editId, vals) {
     if (!on()) return {};
     var v = function (id) { if (vals) return vals[id] == null ? '' : String(vals[id]).trim(); var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
@@ -1739,8 +1787,12 @@
       var pr = productBy(product);
       return { store: { id: uid('fs'), product: String(product || 'Fertiliser').slice(0, 120), key: pr ? pr.id.replace('fert.product.', '') : null, nPct: pct, p2o5Pct: nut.p2o5Pct, k2oPct: nut.k2oPct, nForm: nut.nForm, qty: q, qtyUnit: unit === 'm3' ? 't' : unit, on: date, supplier: '', _new: true } };
     }
-    var c = compute(), E = EN(), L = LAW(); if (!c || !c.nation || !L) return { nut: nut };
-    if (!org && pct === 0) return { nut: nut };   /* -472: 0% N is not nitrogen fertiliser, so no closed-period check */
+    var amt = [], am; for (var ai = 0; ai < landIds.length; ai++) { var la = landOf(landIds[ai]);
+      am = amountCheck({ nPct: pct, qty: q, unit: unit, ha: area !== null ? area : la && la.area, fieldHa: la && la.area, organicKind: org ? ok : null, product: product, name: landIds.length > 1 && la ? la.name : '' });
+      if (am && am.err) return { err: am.err.charAt(0).toUpperCase() + am.err.slice(1) }; if (am) amt.push(am.ask.charAt(0).toUpperCase() + am.ask.slice(1)); }
+    amt = amt.length ? amt.slice(0, 3).join('\n') : undefined;
+    var c = compute(), E = EN(), L = LAW(); if (!c || !c.nation || !L) return { nut: nut, amt: amt };
+    if (!org && pct === 0) return { nut: nut, amt: amt };   /* -472: 0% N is not nitrogen fertiliser, so no closed-period check */
     var cat = org ? (/fym/.test(ok) ? 'fym' : 'high_ran') : 'manufactured', worst = null, msgs = [], out0 = {};
     landIds.forEach(function (id) {
       var L0 = landOf(id), key = L0 ? E.cropKey(L0.crop, L0.planted) : null;
@@ -1751,7 +1803,7 @@
           if (xn && xn.kgNHa != null && xn.kgNHa > r.exceptionMax + 1e-9) (out0.over = out0.over || []).push((L0 ? L0.name + ': ' : '') + 'this is ' + N(xn.kgNHa, 1) + ' kg N/ha; the crop exception allows up to ' + r.exceptionMax + ' kg N/ha.'); } }
       else if (r.unknown && !worst) { worst = 'ask'; msgs.push(r.why); }
     });
-    var out = { nut: nut }, lt = lateCheck(date); if (lt) out.late = lt.words;   /* -445 (decision 1): said, never refused */
+    var out = { nut: nut, amt: amt }, lt = lateCheck(date); if (lt) out.late = lt.words;   /* -445 (decision 1): said, never refused */
     /* -477 (F1): the limits after the closed period, for every field ticked; a correction is checked without its own old record */
     if (org) { var acs = landIds.map(function (id, i) { var L0 = landOf(id); return { id: '_new' + i, field: id, fieldName: L0 ? L0.name : '', land: L0 && L0.landType === 'grass' ? 'grass' : 'arable', date: date, organic_kind: ok, qty: q, qty_unit: unit, area_ha: area !== null ? area : (L0 ? L0.area : null) }; });
       var aw = acCheck(acs, editId); if (aw) out.after = aw + '\n\nIt is saved with this warning.'; }
@@ -1868,7 +1920,7 @@
   /* -439-sus6 (decision "soil" a): the one soil item in Crops, Compliance reads the same engine result as the soil job */
   function soilSummary() {
     var c = compute(); if (!c || !c.n || !c.n.soil) return null; var S0 = c.n.soil, n = S0.fields.length, tested = S0.fields.filter(function (f) { return f.last; }).length;
-    var words = !n ? 'No fields yet' : (S0.due || S0.missing) ? (S0.due + S0.missing) + ' of ' + n + ' field' + (n === 1 ? '' : 's') + (S0.due + S0.missing === 1 ? ' needs' : ' need') + ' a test (Soil tests, below)' : 'Every field tested within ' + S0.every + ' years';   /* -440 (UX-48) */
+    var words = !n ? (S0.idle && S0.idle.length ? 'None needed until you next spread' : 'No fields yet') : (S0.due || S0.missing) ? (S0.due + S0.missing) + ' of ' + n + ' field' + (n === 1 ? '' : 's') + (S0.due + S0.missing === 1 ? ' needs' : ' need') + ' a test (Soil tests, below)' : 'Every field tested within ' + S0.every + ' years';   /* -440 (UX-48) */
     return { label: S0.label, law: S0.law, due: S0.due, missing: S0.missing, tested: tested, words: words };
   }
   /* -439-sus6 (decisions 11 and 12 a): the sharing log kept after "Clear my records": minimised, 6 years after the share ended */
@@ -1883,7 +1935,7 @@
   W.susManureResult = manureResult; W.susInventoryFiled = inventoryFiled; W.susNavSync = navSync; W.susSetupOpen = setupOpen; W.susPrintPack = printPack;
   W.susRedraw = redraw; W._susUi = _ui;
   /* Phase 4 (sus-health-uk.js) works through these, so there is still one state, one save path and one computation */
-  W._susApi = { soilAdd: function (o) { return soilAdd(o); }, productBy: function (n) { return productBy(n); }, S: S, set: set, save: save, removeRow: removeRow, uid: uid, today: today, landsAll: function () { return landsAll(); }, goTo: function (v) { goTo(v); },
+  W._susApi = { soilAdd: function (o) { return soilAdd(o); }, productBy: function (n) { return productBy(n); }, S: S, set: set, save: save, removeRow: removeRow, uid: uid, today: today, amountCheck: amountCheck, stockYear: function (i, y) { return stockYear(i, y); }, landsAll: function () { return landsAll(); }, goTo: function (v) { goTo(v); },
                  /* Phase 5: the packs use the same words the tiles show (one figure everywhere) */
                  words: { manure: function (c) { return manureWords(c); }, store: function (c) { return storeWords(c); }, sheep: function (c) { return sheepWords(c); }, n: function (c) { return nWords(c); } } };
   /* Phase 2 */

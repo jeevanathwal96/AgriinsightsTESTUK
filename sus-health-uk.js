@@ -34,16 +34,20 @@
 
   /* ── what the modules hold, per year (plain data, so the inputs hash sees every change) ── */
   var LIME = function () { var F = FAC(), o = {}; ((F && F.factors) || []).forEach(function (f) { if (f.lime) o[f.label.toLowerCase()] = f.lime; }); return o; };
-  function limeKind(product) { var p = String(product || '').toLowerCase().trim(); if (!p) return null; var L = LIME(); if (L[p]) return L[p]; return /dolomit|magnesian lime/.test(p) ? 'dolomite' : /\blime\b|limestone|chalk|calcium carbonate|calcified seaweed/.test(p) ? 'limestone' : null; }
+  /* -500 (fault 4): a product with nitrogen in it is a fertiliser whatever its name says (Nitro-Chalk is CAN); LimeX (sugar beet lime) and the granulated limes are calcium carbonate */
+  function limeKind(product, nPct) { var p = String(product || '').toLowerCase().trim(); if (!p) return null; if (Number(nPct) > 0 || /nitro|\bcan\b/.test(p)) return null; var L = LIME(); if (L[p]) return L[p]; if (/lime-?x\d*\b|calciprill|calcifert/.test(p)) return 'limestone'; return /dolomit|magnesian lime/.test(p) ? 'dolomite' : /\blime\b|limestone|chalk|calcium carbonate|calcified seaweed/.test(p) ? 'limestone' : null; }
   function fertForm(x) {
     var nf = x.nForm || null; if (nf === 'urea_untreated') return 'urea'; if (nf === 'urea_protected') return 'urea_protected'; if (nf === 'urea_liquid') return 'uan';
     var p = String(x.product || '').toLowerCase();
     if (/protected urea|nbpt|inhibitor/.test(p)) return 'urea_protected'; if (/\buan\b|urea ammonium nitrate|nitroflo/.test(p)) return 'uan'; if (/urea/.test(p)) return 'urea';
-    if (/calcium ammonium nitrate|\bcan\b/.test(p)) return 'can'; if (/ammonium nitrate|\ban\b|nitram|extran|prilled n/.test(p)) return 'an';
+    if (/calcium ammonium nitrate|\bcan\b|nitro-? ?chalk/.test(p)) return 'can'; if (/ammonium nitrate|\ban\b|nitram|extran|prilled n/.test(p)) return 'an';
     if (/ammonium sulphate|\bdap\b|\bmap\b|ammonium phosphate|\bas\b 21/.test(p)) return 'as';
     return null;
   }
   function fuelKind(desc) { var d = String(desc || '').toLowerCase();
+    /* -500 (fault 5): the oils, fluids and filters sold for a diesel engine are not diesel, and HVO and biodiesel are their own fuels */
+    if (W.susGaps) { d = W.susGaps.fuelPart(d); if (!d) return null; }
+    if (/\bhvo\b|hvo ?100|renewable diesel|hydrotreated/.test(d)) return ['hvo', false]; if (/bio.?diesel|\bfame\b|\bb100\b/.test(d)) return ['biodiesel', false];
     if (/kerosene|heating oil|burning oil|kero\b/.test(d)) return ['kerosene', false]; if (/\blpg\b|propane|calor/.test(d)) return ['lpg', false];
     /* -474 (SUS-01): diesel is tested before petrol, and petrol only as a whole word - "Diesel — Rix Petroleum bulk delivery" was
        counted as petrol (2.075 kg/L, not 2.58 or 2.76), under-counting every delivery from a "... Petroleum" supplier by a fifth. */
@@ -56,12 +60,12 @@
     var lands = {}; ap.landsAll().forEach(function (l) { lands[String(l.id)] = l; });
     ((W.ST_CROP && W.ST_CROP.inputs) || []).forEach(function (x) {
       if (!x || x.kind !== 'fertiliser' || x.removed || !/^\d{4}-\d{2}-\d{2}/.test(String(x.date || '')) || x.applied === false) return;
-      var y = String(x.date).slice(0, 4), l = lands[String(x.land)] || null, ha = num(x.areaHa) || (l ? num(l.area) : null), lk = limeKind(x.product);
-      if (lk) { var q = num(x.qty), u = x.qtyUnit, t = u === 't/ha' && ha > 0 ? q * ha : u === 't' ? q : u === 'kg/ha' && ha > 0 ? q * ha / 1000 : u === 'kg' ? q / 1000 : null;
-        (out.lime[y] = out.lime[y] || []).push({ id: x.id, date: x.date, product: x.product, tonnes: t, qty: q, qtyUnit: u, ha: ha, kind: lk, field: l ? l.name : '' }); return; }
+      var y = String(x.date).slice(0, 4), l = lands[String(x.land)] || null, ha = num(x.areaHa) || (l ? num(l.area) : null), lk = limeKind(x.product, x.nPct);
+      if (lk) { var q = num(x.qty), u = x.qtyUnit, t = u === 't/ha' && ha > 0 ? q * ha : u === 't' ? q : u === 'kg/ha' && ha > 0 ? q * ha / 1000 : u === 'kg' ? q / 1000 : null, tb = t > 0 && ha > 0 && t / ha > 50; if (tb) t = null;   /* -500: 50 t a hectare is a slipped unit */
+        (out.lime[y] = out.lime[y] || []).push({ id: x.id, date: x.date, product: x.product, tonnes: t, big: tb, qty: q, qtyUnit: u, ha: ha, kind: lk, field: l ? l.name : '' }); return; }
       if (x.organicKind) return;
       var r = EN().inputN({ applied: x.applied, n_pct: x.nPct, qty: x.qty, qty_unit: x.qtyUnit, area_ha: ha, kg_per_l: null }, FAC());
-      (out.fert[y] = out.fert[y] || []).push({ id: x.id, date: x.date, product: x.product, field: l ? l.name : '', ha: ha, nPct: num(x.nPct), qty: num(x.qty), qtyUnit: x.qtyUnit || null, kgN: r && r.kgN != null ? r.kgN : null, form: fertForm(x), why: r && r.refused ? r.refused : null });
+      (out.fert[y] = out.fert[y] || []).push({ id: x.id, date: x.date, product: x.product, field: l ? l.name : '', ha: ha, nPct: num(x.nPct), qty: num(x.qty), qtyUnit: x.qtyUnit || null, kgN: r && r.kgN != null ? r.kgN : null, form: fertForm(x), why: r && r.refused ? r.refused : null, big: !!(r && r.big) });
     });
     /* -486: bills with something missing are listed for the years healthCompute reads (this one, the last and the baseline), not the whole
        ledger: with 4,000 old fuel bills without litres the longer list cost every save 0.2 s */
@@ -96,7 +100,13 @@
     out.habAll = (s ? s.habitats : []).filter(function (h) { return h; }).map(function (h) { return { kind: h.kind, length_m: h.lengthM, area_ha: h.areaHa, removed: !!h.removed, added_on: h.addedOn || null,
       history: Array.isArray(h.history) ? h.history.map(function (x) { return { on: x.on, length_m: x.lengthM, area_ha: x.areaHa, removed: !!x.removed, unsure: x.unsure === true }; }) : null }; });   /* -445: unsure = already there, no gain */
     var st = ap.set(); out.set = { targets: st.targets || {}, baselineYear: st.baselineYear || null, reviewedAt: st.targetsReviewedAt || null, recalc: (st.setup && st.setup.recalc) || {} };
-    out.farmedHa = 0; ap.landsAll().forEach(function (l) { if (l.planted0) out.farmedHa += Number(l.area) || 0; });
+    /* -500 (fault 7): the area farmed in the year asked for, not this year's for every year. A field resting now counts for a year it had anything
+       recorded on it; a field first sown after that year, with no crop before and nothing recorded on it then, does not. */
+    var used = {}; ((W.ST_CROP && W.ST_CROP.inputs) || []).forEach(function (x) { if (x && !x.removed && x.applied !== false && /^\d{4}/.test(String(x.date || ''))) { var k = String(x.date).slice(0, 4); (used[k] = used[k] || {})[String(x.land)] = 1; } });
+    var prevOf = {}; ((W.ST_CROP && W.ST_CROP.lands) || []).forEach(function (l) { if (l && l.prevCrop) prevOf[String(l.id)] = 1; });
+    var area = function (y) { var n = 0; ap.landsAll().forEach(function (l) { var i = String(l.id), u = used[y] && used[y][i], cur = String(y) === String(t0 || '').slice(0, 4);
+      if (u || (l.planted0 && (cur || l.kind !== 'crop' || !l.planted || String(l.planted).slice(0, 4) <= String(y) || prevOf[i]))) n += Number(l.area) || 0; }); return n; };
+    out.farmedHa = area(+String(t0 || '').slice(0, 4)); out.farmedBy = {}; [Y0, Y0 - 1, num(st0.baselineYear)].forEach(function (y) { if (y) out.farmedBy[y] = area(y); });
     return out;
   }
 
@@ -117,18 +127,23 @@
     var fuelRows = fuel.map(function (f) { return { litres: f.litres, fuel: f.fuel, assumed: f.assumed, from: 'bills' }; }), fuelFrom = fuel.length ? 'bills' : null;
     /* -483 (D3, owner pick Q3 a): the log and the bills are never added. While bills are missing litres and the log holds more, the farmer
        says which counts; until then the log does, so one filled bill never replaces a whole year's log. Heating oil, petrol and LPG stay from bills. */
-    var log = P.fuelLog[y] || 0, isD = function (f) { return f === 'gas_oil' || f === 'diesel'; }, billed = 0; fuel.forEach(function (f) { if (isD(f.fuel)) billed += f.litres; });
+    var log = P.fuelLog[y] || 0, isD = E.isDiesel, billed = 0; fuel.forEach(function (f) { if (isD(f.fuel)) billed += f.litres; });
     var open = (P.gaps[y] || []).some(function (g) { return g.area === 'fuel' && (g.needKind || isD(g.fuel)); }), use = P.fuelUse[y] || null, logAsk = !use && open && log > billed * 1.1 && !W.SUS_GAPS_OFF;
-    if (log > 0 && (use === 'log' || logAsk || (!fuel.length && use !== 'bills'))) { fuelRows = fuelRows.filter(function (f) { return !isD(f.fuel); }).concat([{ litres: log, fuel: 'gas_oil', assumed: true, from: 'log' }]); fuelFrom = 'log'; }
+    if (log > 0 && (use === 'log' || logAsk || (!fuel.length && use !== 'bills'))) { fuelRows = fuelRows.filter(function (f) { return !isD(f.fuel); }).concat((function () {   /* -500: a tank filled with HVO is issued as HVO: the log is shared out as the year's bills are */
+      var by = {}, o = []; fuel.forEach(function (f) { if (f.fuel === 'hvo' || f.fuel === 'biodiesel') by[f.fuel] = (by[f.fuel] || 0) + f.litres; }); var left = 1; Object.keys(by).forEach(function (k) { var s = by[k] / billed; left -= s; o.push({ litres: log * s, fuel: k, assumed: false, from: 'log' }); });
+      return left > 1e-9 ? o.concat([{ litres: log * left, fuel: 'gas_oil', assumed: true, from: 'log' }]) : o; })()); fuelFrom = 'log'; }
     /* release 5: a month is a usage file or bills, never both */
     var eu = P.meter && W.susBills ? W.susBills.elecUse(elec, P.meter, (P.elecPick || {})[y] || null, y, c.today) : null; if (eu) { eu.dropKeys = {}; elec.forEach(function (b, i) { if (eu.drop[i]) eu.dropKeys[b.key] = 1; }); }
     var kwh = eu ? eu.kwh : 0, noK = 0, gbpE = 0; elec.forEach(function (b, i) { gbpE += b.amt; if (eu && eu.drop[i]) return; if (b.kwh > 0) kwh += b.kwh; else if (b.amt > 0 || !W.susGaps) noK++;   /* -483: a refund is not a bill without its kWh */ });
     var so = solarFor(P.solar[y]);
-    var fp = E.footprint({ nation: c.nation, year: y, today: c.today, method: null, rainMm: inp.rainNormal || null, assume: inp.assume || {},
-      stock: { herds: inp.herds, animals: inp.animals, moves: inp.moves, batches: inp.batches, counts: inp.counts, opts: inp.opts, housing: inp.housing },
+    var sy = A().stockYear(inp, y), fp = E.footprint({ nation: c.nation, year: y, today: c.today, method: null, rainMm: inp.rainNormal || null, assume: inp.assume || {},
+      stock: { herds: inp.herds, animals: inp.animals, moves: inp.moves, batches: sy.batches, counts: sy.counts, opts: inp.opts, housing: inp.housing },
       fertiliser: fert.filter(function (r) { return r.kgN > 0; }).map(function (r) { return { kgN: r.kgN, kgNHa: r.ha > 0 ? r.kgN / r.ha : null, form: r.form, label: r.product }; }),
       fuel: fuelRows, electricity: { kwh: kwh, bills: elec.length, billsNoKwh: noK }, solar: so || {}, lime: lime.filter(function (r) { return r.tonnes > 0; }).map(function (r) { return { tonnes: r.tonnes, kind: r.kind }; }),
       feed: feed.map(function (f) { return { tonnes: f.tonnes, kind: f.kind, label: f.desc }; }) }, L, F);
+    /* no official purity is published for LimeX: every tonne as limestone is the higher answer, and it is said */
+    if (Array.isArray(fp.estimates) && (P.lime[y] || []).some(function (r) { return r.tonnes > 0 && /lime-?x/i.test(r.product); })) fp.estimates.push('LimeX is sold damp and we hold no official purity for it, so each tonne is counted as a full tonne of limestone, the higher figure');
+    (inp.uncounted || []).forEach(function (u) { fp.notCounted.push(u.name + ' (' + N(u.n) + '): no official figure, so not in the total'); });
     /* no power bills: the panels' share of what the farm uses isn't known, unless the farmer said there is no bill */
     if (!(fp.energy.gridKwh > 0) && !(P.gapNone || {})['elec:' + y]) fp.energy.solarShare = null;
     var fertMissing = fert.filter(function (r) { return !(r.kgN >= 0) || r.kgN === null; }).length, limeMissing = lime.filter(function (r) { return !(r.tonnes > 0); }).length;
@@ -144,9 +159,10 @@
     var ha = c.grossHa || c.holdingHa || null, fN = 0; fert.forEach(function (r) { if (r.kgN > 0) fN += r.kgN; });
     /* -440 (UX-33): organic manure spread in the year (the NVZ record rows: Crops inputs and Livestock spreading), so the one N headline includes it */
     var oN = 0; ((c.n && c.n.rec && c.n.rec.rows) || []).forEach(function (r) { if (r && /organic/i.test(String(r.type || '')) && String(r.date || '').slice(0, 4) === String(y) && r.kgN > 0) oN += r.kgN; });
+    var fHa = P.farmedBy && P.farmedBy[y] != null ? P.farmedBy[y] : P.farmedHa;
     var any = !!eu || fert.length || lime.length || fuel.length || elec.length || feed.length || (P.fuelLog[y] > 0) || (so && so.generatedKwh > 0);
     var out = { fp: fp, y: y, perHa: ha && fp.total ? fp.total / ha : null, ha: ha, fert: fert, lime: lime, fuel: fuel, fuelRows: fuelRows, fuelFrom: fuelFrom, logAsk: logAsk, dieselBilled: billed, fuelLog: log, elec: elec, elecGbp: gbpE, elecNoKwh: noK, elecUse: eu, feed: feed, solar: so,
-             nHa: P.farmedHa > 0 && fN > 0 ? fN / P.farmedHa : (fN > 0 ? null : 0), fN: fN, oN: oN, allHa: P.farmedHa > 0 && (fN + oN) > 0 ? (fN + oN) / P.farmedHa : null, hasRecords: !!(any || oN) };
+             farmedHa: fHa, nHa: fHa > 0 && fN > 0 ? fN / fHa : (fN > 0 ? null : 0), fN: fN, oN: oN, allHa: fHa > 0 && (fN + oN) > 0 ? (fN + oN) / fHa : null, hasRecords: !!(any || oN) };
     /* -483: one list of what is missing; the sentences come from it */
     out.gaps = []; if (W.susGaps && !W.SUS_GAPS_OFF) { out.gaps = W.susGaps.yearGaps(P, y, out, c.today); fp.missing = fp.missing.filter(function (m) { return !/^(fuel|electricity):/.test(m); }).concat(out.gaps.map(function (g) { return g.area.toLowerCase() + ': ' + g.words; })); }
     return out;
@@ -245,6 +261,8 @@
     var H = c && c.h; if (!H) return phase1;
     var Y = _ui.year && H.years[_ui.year] ? _ui.year : _ui.tab === 'w' ? H.Y : H.view; rainStart(H);
     var tabs = '<div class="sus-seg sus-tabs" role="tablist" aria-label="Sustainability">' + TABS.map(function (t) { var o = _ui.tab === t[0]; return '<button type="button" role="tab" data-sh="tab" data-v="' + t[0] + '" class="' + (o ? 'on' : '') + '" aria-selected="' + o + '">' + e(t[1]) + '</button>'; }).join('') + '</div>';
+    /* -500 (fault 8): on a phone the row of tabs is wider than the screen, and each redraw put it back to the start */
+    setTimeout(function () { try { document.querySelectorAll('.sus-tabs').forEach(function (r) { var o = r.querySelector('.on'); if (!o || r.scrollWidth <= r.clientWidth + 1) return; var a = r.getBoundingClientRect(), b = o.getBoundingClientRect(); r.scrollLeft += b.left - a.left - (a.width - b.width) / 2; }); } catch (er) {} }, 0);
     var body = '';
     var LK = W.susLook && !W.SUS_LOOK_OFF ? W.susLook[_ui.tab] : null;   /* release 3: the redrawn screens (sus-look-uk.js); without that file, or with SUS_LOOK_OFF, the ones below */
     if (LK) body = LK(c, H, Y, phase1);
@@ -360,12 +378,12 @@
       line: fp.total > 0 ? 'Whole farm' + (R.perHa ? ', ' + N(R.perHa, 1) + ' t per hectare' + (!(Number((window.ST || {}).farmHa) > 0) ? ' (no farm size in Settings yet, so over the rented land only)' : '') : '') + '. Biggest: ' + big.toLowerCase() + ' (' + Math.round(fp.src[big] / fp.total * 100) + '%).' + (hc && !H.firstYear && Y === H.Y ? ' Not compared with ' + (Y - 1) + ' until the missing records are in.' : hp ? ' Not compared with ' + (Y - 1) + ': records are missing for that year.' : ch ? ' ' + ch + '.' : '') + tgt('carbon') : 'Add fertiliser, fuel, power or stock and it appears here.', work: function () { return carbonWork(c, H, Y); } });
     /* 2. nitrogen */
     /* -440 (UX-33): one N headline with the manure in it: fertiliser and organic manure, per hectare farmed */
-    var nh = R.nHa, chN = cmp(H, 'nHa', Y), allH = R.allHa, fa = c.inputs.p4.farmedHa;
+    var nh = R.nHa, chN = cmp(H, 'nHa', Y), allH = R.allHa, fa = R.farmedHa;
     out.push({ k: 'n', n: 'Nitrogen', big: allH ? N(allH) + ' kg N per ha' : (R.fert.length ? 'N missing on records' : 'Nothing spread on fields yet'), st: allH ? (chN && !R.oN ? (Math.round(H.val('nHa', Y)) === Math.round(H.prev('nHa')) ? ['g', 'Same as ' + ago(H, Y)] : better('nHa', H.val('nHa', Y), H.prev('nHa')) ? ['g', 'Lower than ' + ago(H, Y)] : ['a', 'Higher than ' + ago(H, Y)]) : ['g', 'From Crops']) : ['n', 'Not started'],
       line: allH ? N(R.fN) + ' kg of N from fertiliser' + (R.oN ? ' and ' + N(R.oN) + ' kg from organic manure' : '') + ' over ' + N(fa, 1) + ' ha farmed.' + (chN && !R.oN ? ' ' + chN + '.' : '') + tgt('nHa') : ((c.manure && c.manure.kg > 0) ? 'Livestock manure is on the farm (Manure nitrogen, below); this tile counts what is spread on fields. ' : '') + 'Log fertiliser and manure spread in Crops with the N and the amount.', work: function () { return nWork(c, H, Y); } });
     /* 3. soil (as of today) */
     var S0 = c.n && c.n.soil, nf = S0 ? (S0.fields || []).length : 0;
-    out.push({ k: 's', n: 'Soil', yearless: true, big: S0 ? N(Math.max(0, nf - S0.due - S0.missing)) + ' of ' + N(nf) + ' fields tested in time' : 'No crop fields yet', st: S0 ? (S0.due + S0.missing ? [S0.law ? 'r' : 'a', pl(S0.due + S0.missing, 'field') + ' due' + (S0.law ? ' by law' : '')] : ['g', 'Up to date']) : ['n', 'Not started'],
+    out.push({ k: 's', n: 'Soil', yearless: true, big: S0 ? (nf ? N(Math.max(0, nf - S0.due - S0.missing)) + ' of ' + N(nf) + ' fields tested in time' : 'None needed yet') : 'No crop fields yet', st: S0 ? (!nf ? ['g', 'Nothing spread'] : S0.due + S0.missing ? [S0.law ? 'r' : 'a', pl(S0.due + S0.missing, 'field') + ' due' + (S0.law ? ' by law' : '')] : ['g', 'Up to date']) : ['n', 'Not started'],
       line: S0 ? S0.label + '.' : 'Add fields in Crops and their soil tests.', work: function () { return soilWork(c); } });
     /* 4. nature (as of today) */
     var hb = H.hab;
@@ -440,22 +458,22 @@
   function altMethod(c, H, Y) {
     var F = FAC(), M = F.methods && F.methods.n2o; if (!M) return null; var other = Object.keys(M.options).filter(function (k) { return k !== H.method.id; })[0]; if (!other) return null;
     var key = c.hash + ':' + Y + ':' + other; if (_alt.key === key) return _alt.v;
-    var R = H.years[Y], inp = c.inputs, fp = EN().footprint({ nation: c.nation, year: Y, today: c.today, method: other, rainMm: inp.rainNormal || null, assume: inp.assume || {}, stock: { herds: inp.herds, animals: inp.animals, moves: inp.moves, batches: inp.batches, counts: inp.counts, opts: inp.opts, housing: inp.housing },
+    var R = H.years[Y], inp = c.inputs, fp = EN().footprint({ nation: c.nation, year: Y, today: c.today, method: other, rainMm: inp.rainNormal || null, assume: inp.assume || {}, stock: { herds: inp.herds, animals: inp.animals, moves: inp.moves, batches: A().stockYear(inp, Y).batches, counts: A().stockYear(inp, Y).counts, opts: inp.opts, housing: inp.housing },
       fertiliser: R.fert.filter(function (r) { return r.kgN > 0; }).map(function (r) { return { kgN: r.kgN, kgNHa: r.ha > 0 ? r.kgN / r.ha : null, form: r.form }; }), fuel: R.fuelRows.map(function (f) { return { litres: f.litres, fuel: f.fuel }; }),
       electricity: { kwh: R.fp.energy.gridKwh }, lime: R.lime.filter(function (r) { return r.tonnes > 0; }).map(function (r) { return { tonnes: r.tonnes, kind: r.kind }; }) }, LAW(), F);
     _alt = { key: key, v: fp.total > 0 ? { label: M.options[other].label, status: M.options[other].status, total: fp.total } : null }; return _alt.v;
   }
   function nWork(c, H, Y) {
     var R = H.years[Y]; if (!R.fert.length) return '<p class="sus-mini">No fertiliser spread in ' + Y + ' yet. Log it in Crops, Inputs, with the N% and the amount.</p>';
-    var h = table(['Date', 'Field', 'Product', 'kg N', ''], R.fert.map(function (r) { return [D(r.date), r.field, r.product, r.kgN == null ? 'Missing' : N(r.kgN), r.why || '']; }).concat([(function () { var t = ['Total', '', '', N(R.fN), '']; t._tot = 1; return t; })()]), [3]);
-    h += '<p class="sus-mini">Per hectare: ' + N(R.fN) + ' kg over ' + N(c.inputs.p4.farmedHa, 1) + ' ha of fields with a crop or grass. The crop N max and the 250 kg field limit are in Crops, Compliance.</p><button class="btn-sec sm" data-sh="go" data-v="crops">Open Crops, Compliance</button>';
+    var h = table(['Date', 'Field', 'Product', 'kg N', ''], R.fert.map(function (r) { return [D(r.date), r.field, r.product, r.kgN == null ? (r.big ? 'Not counted' : 'Missing') : N(r.kgN), r.why || '']; }).concat([(function () { var t = ['Total', '', '', N(R.fN), '']; t._tot = 1; return t; })()]), [3]);
+    h += '<p class="sus-mini">Per hectare: ' + N(R.fN) + ' kg over ' + N(R.farmedHa, 1) + ' ha of fields with a crop or grass. The crop N max and the 250 kg field limit are in Crops, Compliance.</p><button class="btn-sec sm" data-sh="go" data-v="crops">Open Crops, Compliance</button>';
     return h;
   }
   function soilWork(c) {
     var S0 = c.n && c.n.soil; if (!S0) return '<p class="sus-mini">No crop fields yet.</p>';
     var st = { ok: 'Up to date', due: 'Due', missing: 'Never tested' };
     return table(['Field', 'Last test', 'Next due', ''], (S0.fields || []).map(function (f) { return [f.name, f.last ? D(f.last) : 'None', f.dueOn ? D(f.dueOn) : '', st[f.state] || f.state || '']; })) +
-      '<p class="sus-mini">' + e(S0.label) + '. ' + pl((S0.fields || []).length, 'field') + ': ' + N(S0.due) + ' due, ' + N(S0.missing) + ' never tested.</p><button class="btn-sec sm" data-sh="go" data-v="soil">Open the soil tests in Crops</button>';
+      (S0.idle && S0.idle.length ? '<p class="sus-mini">' + pl(S0.idle.length, 'field') + ' with nothing spread in the last 12 months: no test needed until you next spread.</p>' : '') + '<p class="sus-mini">' + e(S0.label) + '. ' + pl((S0.fields || []).length, 'field') + ': ' + N(S0.due) + ' due, ' + N(S0.missing) + ' never tested.</p><button class="btn-sec sm" data-sh="go" data-v="soil">Open the soil tests in Crops</button>';
   }
   function natureWork(H) {
     var hb = H.hab; if (!hb.features) return '<p class="sus-mini">Nothing recorded yet.</p><button class="btn-sec sm" data-sh="tab" data-v="na">Add habitat</button>';
